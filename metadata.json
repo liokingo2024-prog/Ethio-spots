@@ -1,0 +1,6 @@
+{
+  "name": "Ethio-spots",
+  "description": "An all-inclusive business directory for Ethiopian customers and shop owners supporting English, Amharic, and Afaan Oromoo.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
