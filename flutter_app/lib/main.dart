@@ -1,5 +1,7 @@
 import 'dart:convert';
 import 'dart:math' as math;
+import 'package:flutter/foundation.dart'
+    show LicenseRegistry, LicenseEntryWithLineBreaks;
 import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'directory.dart';
+import 'embeddings.dart';
 
 part 'i18n.dart';
 part 'discovery.dart';
@@ -15,6 +18,8 @@ part 'studio.dart';
 part 'onboarding.dart';
 part 'workspace.dart';
 part 'map.dart';
+part 'assistant.dart';
+part 'draft_page.dart';
 
 const pine = Color(0xff10523f);
 const gold = Color(0xffedac34);
@@ -24,7 +29,21 @@ const gutter = SizedBox(width: 10);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(EthioSpots(Directory(await SharedPreferences.getInstance())));
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks(const [
+      'MinishLab potion-base-2M',
+    ], await rootBundle.loadString('assets/Potion-LICENSE.txt'));
+  });
+  final directory = Directory(await SharedPreferences.getInstance());
+  runApp(EthioSpots(directory));
+  // Let the first screen paint while the browser downloads the model.
+  try {
+    directory.enableModel(await Embeddings.load());
+  } on Exception catch (error) {
+    debugPrint('Semantic matching unavailable: $error');
+  } on FlutterError catch (error) {
+    debugPrint('Semantic matching unavailable: $error');
+  }
 }
 
 class EthioSpots extends StatelessWidget {
@@ -66,7 +85,10 @@ class EthioSpots extends StatelessWidget {
             style: FilledButton.styleFrom(
               minimumSize: const Size(48, 52),
               textStyle: const TextStyle(
-                fontWeight: FontWeight.w800,
+                fontFamily: 'Manrope',
+                fontFamilyFallback: ['Ethiopic'],
+                fontVariations: [FontVariation('wght', 700)],
+                fontWeight: FontWeight.w700,
                 fontSize: 15,
               ),
             ),

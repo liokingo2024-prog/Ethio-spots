@@ -1,0 +1,104 @@
+part of 'main.dart';
+
+class DraftPage extends StatefulWidget {
+  final Directory d;
+  final ListingDraft existing;
+  const DraftPage(this.d, this.existing, {super.key});
+
+  @override
+  State<DraftPage> createState() => _DraftPageState();
+}
+
+class _DraftPageState extends State<DraftPage> {
+  String notes = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final draft = widget.existing.complete(widget.d.ai, notes);
+    final fields = {
+      'Shop name': draft.name,
+      'Category': draft.category,
+      'Description': draft.description,
+      'Address or landmark': draft.area,
+      if (draft.phone.isNotEmpty) 'Phone': '+251 ${draft.phone}',
+      if (draft.payments != null)
+        'Payments': draft.payments!.isEmpty
+            ? 'Select payment methods in the form'
+            : draft.payments!.join(', '),
+    }..removeWhere((key, value) => value.isEmpty);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Draft with AI')),
+      body: PageList([
+        Text('Describe your shop', style: display(30)),
+        space,
+        const Text(
+          'Start with the name and area, then add what you offer. Include payments and a phone number if you like.',
+        ),
+        space,
+        TextField(
+          maxLength: 750,
+          minLines: 4,
+          maxLines: 7,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(
+            hintText:
+                'Mimi Coffee in Bole, serving espresso and fresh pastries. We accept Telebirr and cash.',
+          ),
+          onChanged: (value) => setState(() => notes = value),
+        ),
+        if (fields.isNotEmpty) ...[
+          space,
+          Text('Review your draft', style: display(24)),
+          const SizedBox(height: 8),
+          Panel(
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final entry in fields.entries) ...[
+                  Text(
+                    entry.key,
+                    style: strong.copyWith(
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                  ),
+                  Text(entry.value),
+                  if (entry.key != fields.keys.last) space,
+                ],
+              ],
+            ),
+          ),
+          const Text(
+            'Your entries are kept. You can edit everything in the form before saving. Check the hours, payments and map pin.',
+          ),
+          space,
+          FilledButton.icon(
+            onPressed: () => Navigator.pop(context, draft),
+            icon: const Icon(Icons.check),
+            label: const Text('Apply draft'),
+          ),
+        ],
+        space,
+        Text(
+          widget.d.model == null
+              ? 'Keyword matching on this device'
+              : 'Processed on this device · Works best in English',
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ]),
+    );
+  }
+}
+
+class DraftButton extends StatelessWidget {
+  final Directory d;
+  final VoidCallback onPressed;
+  const DraftButton(this.d, this.onPressed, {super.key});
+
+  @override
+  Widget build(BuildContext context) => FilledButton.tonalIcon(
+    onPressed: onPressed,
+    icon: const Icon(Icons.auto_awesome_rounded, size: 20),
+    label: Text(d.tr('Draft with AI', 'በAI ያዘጋጁ', 'AI waliin qopheessi')),
+  );
+}

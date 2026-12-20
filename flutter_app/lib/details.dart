@@ -11,27 +11,8 @@ Future<void> launchUri(BuildContext context, Uri uri) async {
 
 String formatPhone(String phone) {
   final clean = phone.trim().replaceAll(' ', '').replaceAll('-', '');
-  if (clean.length != 9) return clean.isEmpty ? '911 234 567' : clean;
+  if (clean.length != 9) return clean;
   return '${clean.substring(0, 3)} ${clean.substring(3, 6)} ${clean.substring(6)}';
-}
-
-bool openNow(Spot s) {
-  final today = s.hours[DateTime.now().weekday - 1];
-  if (today == 'Closed' || !today.contains('–')) return false;
-  final parts = today.split('–');
-  if (parts.length != 2) return false;
-  int minutes(String value) {
-    final p = value.split(':').map(int.tryParse).toList();
-    if (p.length != 2 || p[0] == null || p[1] == null) return -1;
-    return p[0]! * 60 + p[1]!;
-  }
-
-  final from = minutes(parts[0]);
-  final to = minutes(parts[1]);
-  if (from < 0 || to < 0) return false;
-  final now = TimeOfDay.now();
-  final current = now.hour * 60 + now.minute;
-  return current >= from && current <= to;
 }
 
 class Details extends StatelessWidget {
@@ -47,10 +28,8 @@ class Details extends StatelessWidget {
     }),
   );
 
-  void _call(BuildContext context, Spot s) => launchUri(
-    context,
-    Uri.parse('tel:+251${s.phone.isEmpty ? '911234567' : s.phone}'),
-  );
+  void _call(BuildContext context, Spot s) =>
+      launchUri(context, Uri.parse('tel:+251${s.phone}'));
 
   void _telegram(BuildContext context, Spot s) {
     if (s.telegram.isEmpty) {
@@ -77,7 +56,7 @@ class Details extends StatelessWidget {
       final scheme = Theme.of(context).colorScheme;
       final rating = d.rating(s);
       final count = d.forSpot(s).length;
-      final open = openNow(s);
+      final isOpen = openNow(s);
       return DefaultTabController(
         length: 3,
         child: Scaffold(
@@ -194,6 +173,19 @@ class Details extends StatelessWidget {
                           style: const TextStyle(fontSize: 16, height: 1.6),
                         ),
                         space,
+                        FilledButton.tonalIcon(
+                          onPressed: () =>
+                              open(context, ShopAssistant(d, spot: s)),
+                          icon: const Icon(Icons.auto_awesome_rounded),
+                          label: Text(
+                            d.tr(
+                              'Ask about this spot',
+                              'ስለ ቦታው ይጠይቁ',
+                              'Waa’ee bakka kanaa gaafadhu',
+                            ),
+                          ),
+                        ),
+                        space,
                         if (s.landmark.isNotEmpty)
                           Panel(
                             Row(
@@ -282,17 +274,19 @@ class Details extends StatelessWidget {
                                   ),
                                 ],
                               ),
-                              const SizedBox(height: 8),
-                              FilledButton.icon(
-                                onPressed: () => _call(context, s),
-                                icon: const Icon(
-                                  Icons.call_rounded,
-                                  size: 18,
+                              if (s.phone.isNotEmpty) ...[
+                                const SizedBox(height: 8),
+                                FilledButton.icon(
+                                  onPressed: () => _call(context, s),
+                                  icon: const Icon(
+                                    Icons.call_rounded,
+                                    size: 18,
+                                  ),
+                                  label: Text(
+                                    'Call +251 ${formatPhone(s.phone)}',
+                                  ),
                                 ),
-                                label: Text(
-                                  'Call +251 ${formatPhone(s.phone)}',
-                                ),
-                              ),
+                              ],
                             ],
                           ),
                         ),
@@ -314,18 +308,19 @@ class Details extends StatelessWidget {
                                       vertical: 4,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: (open
-                                              ? scheme.primary
-                                              : scheme.error)
-                                          .withValues(alpha: .15),
+                                      color:
+                                          (isOpen
+                                                  ? scheme.primary
+                                                  : scheme.error)
+                                              .withValues(alpha: .15),
                                       borderRadius: BorderRadius.circular(20),
                                     ),
                                     child: Text(
-                                      open ? 'OPEN NOW' : 'CLOSED NOW',
+                                      isOpen ? 'OPEN NOW' : 'CLOSED NOW',
                                       style: label.copyWith(
                                         fontSize: 9,
                                         letterSpacing: 1.2,
-                                        color: open
+                                        color: isOpen
                                             ? scheme.primary
                                             : scheme.error,
                                       ),

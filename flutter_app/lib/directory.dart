@@ -1,6 +1,13 @@
 import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'embeddings.dart';
+
+part 'shop_ai.dart';
+part 'listing_draft.dart';
 
 const categories = [
   'Coffee',
@@ -53,6 +60,9 @@ const kotlinCategories = [
   ['Cafe / ካፌ', 'Coffee'],
   ['Hotel / ሆቴል', 'Hotel'],
   ['Hardware / ኮንስትራክሽን', 'Hardware'],
+  ['Dining / ምግብ', 'Dining'],
+  ['Nature / ተፈጥሮ', 'Nature'],
+  ['Culture / ባህል', 'Culture'],
 ];
 
 const searchSuggestions = [
@@ -431,7 +441,17 @@ class Directory extends ChangeNotifier {
   bool locationGranted = false;
   int landingTab = 0;
 
-  Directory(this.prefs) {
+  Embeddings? _model;
+  Embeddings? get model => _model;
+  late final ai = ShopAI(this);
+
+  void enableModel(Embeddings model) {
+    if (_model != null) return;
+    _model = model;
+    notifyListeners();
+  }
+
+  Directory(this.prefs, {Embeddings? model}) : _model = model {
     final raw = prefs.getString('directory.v1');
     if (raw == null) return;
     final data = jsonDecode(raw);

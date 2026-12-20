@@ -76,20 +76,7 @@ class _DiscoverState extends State<Discover> {
     final scheme = Theme.of(context).colorScheme;
     final query = search.text.toLowerCase().trim();
     final all = d.spots.where((s) => s.live);
-    final spots = all
-        .where(
-          (s) =>
-              (category.isEmpty || s.category == category) &&
-              (sort != 2 || d.saved.contains(s.id)) &&
-              [
-                s.name,
-                s.area,
-                s.category,
-                s.about,
-              ].join(' ').toLowerCase().contains(query),
-        )
-        .toList();
-    if (sort == 1) spots.sort((a, b) => d.rating(b).compareTo(d.rating(a)));
+    final spots = d.ai.search(query, category: category, sort: sort);
     final featured = query.isEmpty && category.isEmpty && sort == 0;
     final pick = spots.firstOrNull;
     final suggestions = query.isEmpty
@@ -128,9 +115,26 @@ class _DiscoverState extends State<Discover> {
         ],
       ),
       const SizedBox(height: 24),
-      Text(
-        d.tr('Explore Addis', 'አዲስ አበባን ያስሱ', 'Finfinnee sakatta’i'),
-        style: display(39),
+      Row(
+        children: [
+          Expanded(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                d.tr('Explore Addis', 'አዲስ አበባን ያስሱ', 'Finfinnee sakatta’i'),
+                style: display(39),
+              ),
+            ),
+          ),
+          gutter,
+          FilledButton.tonalIcon(
+            onPressed: () =>
+                open(context, ShopAssistant(d, initial: search.text)),
+            icon: const Icon(Icons.auto_awesome_rounded, size: 17),
+            label: Text(d.tr('Ask AI', 'AI ይጠይቁ', 'AI gaafadhu')),
+          ),
+        ],
       ),
       space,
       TextField(
@@ -138,7 +142,7 @@ class _DiscoverState extends State<Discover> {
         onChanged: (_) => setState(() {}),
         decoration: InputDecoration(
           hintText: d.tr(
-            'Search places, food, coffee…',
+            'Try “coffee in Bole” or “open now”',
             'ቦታ፣ ምግብ፣ ቡና ይፈልጉ',
             'Bakka, nyaata, buna barbaadi',
           ),

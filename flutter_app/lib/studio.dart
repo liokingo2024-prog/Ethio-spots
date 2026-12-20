@@ -83,6 +83,18 @@ class Studio extends StatelessWidget {
       Panel(
         Column(
           children: [
+            if (d.shops.isNotEmpty)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.auto_awesome_rounded),
+                title: Text(
+                  d.tr('Shop assistant', 'የሱቅ ረዳት', 'Gargaaraa suuqii'),
+                  style: strong,
+                ),
+                subtitle: const Text('Listing tips, views and reviews'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => open(context, ShopAssistant(d, owner: true)),
+              ),
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.dashboard_outlined),
@@ -273,7 +285,45 @@ class _EditorState extends State<Editor> {
   late final Set<String> payments = old == null
       ? {'Telebirr', 'CBE Birr', 'Cash'}
       : {...old!.payments};
-  final values = <String, String>{};
+  final fields = <String, TextEditingController>{};
+  bool categoryChosen = false;
+  bool paymentsChosen = false;
+
+  @override
+  void dispose() {
+    for (final controller in fields.values) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> draftListing() async {
+    final existing = ListingDraft(
+      name: fields['Shop name']!.text,
+      description: fields['Description']!.text,
+      area: fields['Address or landmark']!.text,
+      phone: fields['Phone']!.text,
+      category: categoryChosen ? category : '',
+      payments: paymentsChosen ? payments.toList() : null,
+    );
+    final draft = await open<ListingDraft>(
+      context,
+      DraftPage(widget.d, existing),
+    );
+    if (!mounted || draft == null) return;
+    setState(() {
+      fields['Shop name']!.text = draft.name;
+      fields['Description']!.text = draft.description;
+      fields['Address or landmark']!.text = draft.area;
+      fields['Phone']!.text = draft.phone;
+      if (draft.category.isNotEmpty) category = draft.category;
+      if (draft.payments != null) {
+        payments
+          ..clear()
+          ..addAll(draft.payments!);
+      }
+    });
+  }
 
   Future<void> pick() async {
     final picked = await pickPhoto(context);
@@ -292,7 +342,10 @@ class _EditorState extends State<Editor> {
   }) => Padding(
     padding: const EdgeInsets.only(bottom: 18),
     child: TextFormField(
-      initialValue: initial,
+      controller: fields.putIfAbsent(
+        name,
+        () => TextEditingController(text: initial),
+      ),
       decoration: InputDecoration(labelText: name, prefixText: prefix),
       maxLines: lines,
       keyboardType: keyboard,
@@ -304,13 +357,14 @@ class _EditorState extends State<Editor> {
         if (pattern != null && !pattern.hasMatch(text)) return error;
         return null;
       },
-      onSaved: (s) => values[name] = s?.trim() ?? '',
     ),
   );
 
   void submit() {
     if (!form.currentState!.validate()) return;
-    form.currentState!.save();
+    final values = fields.map(
+      (key, controller) => MapEntry(key, controller.text.trim()),
+    );
     final d = widget.d;
     final s = Spot(
       old?.id ?? DateTime.now().microsecondsSinceEpoch.toString(),
@@ -358,6 +412,7 @@ class _EditorState extends State<Editor> {
       body: Form(
         key: form,
         child: PageList([
+          if (old == null) ...[DraftButton(widget.d, draftListing), space],
           if (photo.isNotEmpty)
             ClipRRect(
               borderRadius: BorderRadius.circular(18),
@@ -375,13 +430,17 @@ class _EditorState extends State<Editor> {
           space,
           field('Shop name', old?.name),
           DropdownButtonFormField<String>(
+            key: ValueKey(category),
             initialValue: category,
             decoration: const InputDecoration(labelText: 'Category'),
             items: [
               for (final c in categories)
                 DropdownMenuItem(value: c, child: Text(c)),
             ],
-            onChanged: (s) => setState(() => category = s!),
+            onChanged: (s) => setState(() {
+              categoryChosen = true;
+              category = s!;
+            }),
           ),
           space,
           field('Description', old?.about, lines: 3),
@@ -471,9 +530,10 @@ class _EditorState extends State<Editor> {
                   ),
                   label: Text(p),
                   selected: payments.contains(p),
-                  onSelected: (v) => setState(
-                    () => v ? payments.add(p) : payments.remove(p),
-                  ),
+                  onSelected: (v) => setState(() {
+                    paymentsChosen = true;
+                    v ? payments.add(p) : payments.remove(p);
+                  }),
                 ),
             ],
           ),

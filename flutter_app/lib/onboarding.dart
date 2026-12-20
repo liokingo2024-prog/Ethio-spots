@@ -42,6 +42,8 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   final custPhone = TextEditingController();
   final bizName = TextEditingController();
   final bizAbout = TextEditingController();
+  final bizPhone = TextEditingController();
+  bool paymentsChosen = false;
   final landmark = TextEditingController();
   final telegram = TextEditingController();
 
@@ -63,6 +65,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     custPhone.dispose();
     bizName.dispose();
     bizAbout.dispose();
+    bizPhone.dispose();
     landmark.dispose();
     telegram.dispose();
     super.dispose();
@@ -86,6 +89,49 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     });
   }
 
+  List<String> get selectedPayments => [
+    if (payTelebirr) 'Telebirr',
+    if (payCbeBirr) 'CBE Birr',
+    if (payMPesa) 'M-Pesa',
+    if (payCash) 'Cash',
+  ];
+
+  Future<void> draftListing() async {
+    final existing = ListingDraft(
+      name: bizName.text,
+      description: bizAbout.text,
+      area: landmark.text,
+      phone: bizPhone.text,
+      category: category.isEmpty
+          ? ''
+          : kotlinCategories.firstWhere((c) => c.first == category).last,
+      payments: paymentsChosen ? selectedPayments : null,
+    );
+    final draft = await open<ListingDraft>(
+      context,
+      DraftPage(widget.data, existing),
+    );
+    if (!mounted || draft == null) return;
+    setState(() {
+      bizName.text = draft.name;
+      bizAbout.text = draft.description;
+      bizPhone.text = draft.phone;
+      landmark.text = draft.area;
+      if (draft.category.isNotEmpty) {
+        category = kotlinCategories
+            .firstWhere((c) => c.last == draft.category)
+            .first;
+      }
+      final methods = draft.payments;
+      if (methods != null) {
+        payTelebirr = methods.contains('Telebirr');
+        payCbeBirr = methods.contains('CBE Birr');
+        payMPesa = methods.contains('M-Pesa');
+        payCash = methods.contains('Cash');
+      }
+    });
+  }
+
   void _finishOwner() {
     final d = widget.data;
     if (bizName.text.trim().isEmpty || bizAbout.text.trim().isEmpty) {
@@ -95,12 +141,11 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     }
     final mapped = kotlinCategories
         .firstWhere((c) => c[0] == category, orElse: () => kotlinCategories.first)[1];
-    final payments = [
-      if (payTelebirr) 'Telebirr',
-      if (payCbeBirr) 'CBE Birr',
-      if (payMPesa) 'M-Pesa',
-      if (payCash) 'Cash',
-    ];
+    final phone = bizPhone.text.trim().replaceAll(RegExp(r'[ -]'), '');
+    if (phone.isNotEmpty && !d.isPhoneValid(phone)) {
+      message(context, 'Use 9 digits starting with 7 or 9');
+      return;
+    }
     d.spots.add(
       Spot(
         DateTime.now().microsecondsSinceEpoch.toString(),
@@ -110,13 +155,13 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
         bizAbout.text.trim(),
         -1,
         image: photo,
-        phone: d.accountPhone.isNotEmpty ? d.accountPhone : '911223344',
+        phone: phone,
         telegram: cleanTelegram(telegram.text),
         hours: [
           for (final slot in schedule)
             slot.open ? '${slot.from}–${slot.to}' : 'Closed',
         ],
-        payments: payments,
+        payments: selectedPayments,
         landmark: landmark.text.trim(),
         latitude: mapLat,
         longitude: mapLng,
@@ -642,6 +687,8 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       title: t(d, 'ownerStep1Title'),
       subtitle: t(d, 'ownerStep1Subtitle'),
       children: [
+        DraftButton(d, draftListing),
+        space,
         TextField(
           controller: bizName,
           decoration: InputDecoration(
@@ -661,6 +708,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
         ),
         space,
         DropdownButtonFormField<String>(
+          key: ValueKey(category),
           initialValue: category.isEmpty ? null : category,
           isExpanded: true,
           decoration: InputDecoration(
@@ -766,11 +814,15 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       });
     }
 
-    Widget payment(String label, bool value, ValueChanged<bool> set) => FilterChip(
-      label: Text(label),
-      selected: value,
-      onSelected: (v) => setState(() => set(v)),
-    );
+    Widget payment(String label, bool value, ValueChanged<bool> set) =>
+        FilterChip(
+          label: Text(label),
+          selected: value,
+          onSelected: (v) => setState(() {
+            paymentsChosen = true;
+            set(v);
+          }),
+        );
 
     return _page(
       title: t(d, 'ownerStep2Title'),
@@ -942,6 +994,19 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
           decoration: InputDecoration(
             labelText: t(d, 'telegramLabel'),
             hintText: t(d, 'telegramPlaceholder'),
+          ),
+        ),
+        space,
+        TextField(
+          controller: bizPhone,
+          keyboardType: TextInputType.phone,
+          decoration: InputDecoration(
+            labelText: d.tr(
+              'Shop phone (optional)',
+              'የሱቅ ስልክ (አማራጭ)',
+              'Bilbila suuqii (filannoo)',
+            ),
+            prefixText: '+251 ',
           ),
         ),
         const SizedBox(height: 24),

@@ -29,6 +29,10 @@ flutter:
     - family: Manrope
       fonts:
         - asset: fonts/Manrope.ttf
+    # Give Flutter Web a local default so it can render buttons offline.
+    - family: Roboto
+      fonts:
+        - asset: fonts/Manrope.ttf
     - family: Ethiopic
       fonts:
         - asset: fonts/Ethiopic.ttf

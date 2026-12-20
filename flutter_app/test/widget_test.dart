@@ -1,9 +1,12 @@
 import 'package:ethio_spots/main.dart';
+import 'package:ethio_spots/embeddings.dart';
 import 'package:ethio_spots/directory.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+late Embeddings model;
 
 Future<Directory> start(WidgetTester t, {double width = 390}) async {
   t.view.physicalSize = Size(width, 844);
@@ -11,7 +14,7 @@ Future<Directory> start(WidgetTester t, {double width = 390}) async {
   addTearDown(t.view.resetPhysicalSize);
   addTearDown(t.view.resetDevicePixelRatio);
   SharedPreferences.setMockInitialValues({});
-  final d = Directory(await SharedPreferences.getInstance());
+  final d = Directory(await SharedPreferences.getInstance(), model: model);
   d.onboarded = true;
   await t.pumpWidget(EthioSpots(d));
   await t.pumpAndSettle();
@@ -28,6 +31,7 @@ Future<void> press(WidgetTester t, Finder f) async {
 void main() {
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
+    model = await Embeddings.load();
     for (final name in ['Fraunces', 'Manrope', 'Ethiopic', 'MaterialIcons']) {
       final loader = FontLoader(name)
         ..addFont(
@@ -51,13 +55,122 @@ void main() {
     await press(t, find.byTooltip('Unsave Tomoca Coffee'));
     expect(find.text('No spots saved yet'), findsOneWidget);
   });
+  testWidgets(
+    'Explore assistant selects a match, answers follow-ups and resets',
+    (t) async {
+      await start(t, width: 320);
+      await t.enterText(find.byType(TextField), 'An outdoor walk');
+      await t.pumpAndSettle();
+      expect(find.text('Entoto Park'), findsOneWidget);
+      await press(t, find.text('Ask AI'));
+      await press(t, find.text('Entoto Park'));
+      await press(t, find.text('Payments'));
+      expect(find.textContaining('Telebirr, Cash'), findsOneWidget);
+      await t.enterText(find.byType(TextField), 'telephone');
+      await press(t, find.byTooltip('Send'));
+      expect(find.textContaining('No contact details'), findsOneWidget);
+      await press(t, find.byTooltip('Search all spots'));
+      await press(t, find.text('Quiet coffee in Bole'));
+      expect(find.text('Lalibela Cafe'), findsOneWidget);
+    },
+  );
+  testWidgets('Customers can ask about a listing from its detail page', (
+    t,
+  ) async {
+    await start(t);
+    await press(t, find.text('Entoto Park'));
+    await t.tap(find.text('Ask about this spot'));
+    await t.pumpAndSettle();
+    await press(t, find.text('Opening hours'));
+    expect(find.textContaining('08:00–18:00'), findsOneWidget);
+  });
+  testWidgets('Owner can switch assistant context, including hidden listings', (
+    t,
+  ) async {
+    await start(t);
+    await press(t, find.text('Studio'));
+    await press(t, find.text('Shop assistant'));
+    await press(t, find.text('Improve my listing'));
+    expect(find.textContaining('2 unanswered reviews'), findsOneWidget);
+    await press(t, find.byType(DropdownButtonFormField<Spot>));
+    await press(t, find.text('Unity Park Souvenirs').last);
+    await press(t, find.text('Improve my listing'));
+    expect(find.textContaining('turn on visibility'), findsOneWidget);
+    expect(find.textContaining('2 unanswered reviews'), findsNothing);
+  });
+  testWidgets('Draft is reviewed, editable, then saved only on request', (
+    t,
+  ) async {
+    final d = await start(t);
+    final count = d.spots.length;
+    await press(t, find.text('Studio'));
+    await press(t, find.text('Add shop'));
+    await t.enterText(find.byType(TextFormField).first, 'Selam');
+    await press(t, find.text('Draft with AI'));
+    await t.enterText(
+      find.byType(TextField),
+      'Mimi in Bole, drugstore. We accept M-Pesa. 0911223344',
+    );
+    await t.pumpAndSettle();
+    expect(find.text('Pharmacy'), findsOneWidget);
+    expect(find.text('Selam'), findsOneWidget);
+    await press(t, find.text('Apply draft'));
+    expect(d.spots.length, count);
+    await t.enterText(find.byType(TextFormField).at(1), 'Local drugstore');
+    await press(t, find.text('Save shop'));
+    final shop = Directory(d.prefs).spots.last;
+    expect(shop.name, 'Selam');
+    expect(shop.about, 'Local drugstore');
+    expect(shop.category, 'Pharmacy');
+    expect(shop.area, 'Bole');
+    expect(shop.phone, '911223344');
+    expect(shop.payments, ['M-Pesa']);
+  });
+  testWidgets('Owner onboarding can start with a reviewed AI draft', (t) async {
+    SharedPreferences.setMockInitialValues({});
+    final d = Directory(await SharedPreferences.getInstance(), model: model);
+    await t.pumpWidget(EthioSpots(d));
+    await t.pumpAndSettle();
+    for (final action in [
+      'Get Started',
+      'Continue with Google',
+      'Shop Owner',
+      'Continue',
+      'Draft with AI',
+    ]) {
+      await press(t, find.text(action));
+    }
+    await t.enterText(
+      find.byType(TextField),
+      'Arada in Piazza, serving lunch and dinner. Cash only.',
+    );
+    await t.pumpAndSettle();
+    await press(t, find.text('Apply draft'));
+    expect(find.text('Dining / ምግብ'), findsOneWidget);
+    expect(find.text('Arada serves lunch and dinner.'), findsOneWidget);
+    await press(t, find.text('Continue'));
+    await t.scrollUntilVisible(find.text('Continue'), 400);
+    await t.pumpAndSettle();
+    expect(
+      t.widget<FilterChip>(find.widgetWithText(FilterChip, 'Cash')).selected,
+      isTrue,
+    );
+    expect(
+      t
+          .widget<FilterChip>(find.widgetWithText(FilterChip, 'Telebirr'))
+          .selected,
+      isFalse,
+    );
+    await press(t, find.text('Continue'));
+    expect(find.text('Piazza'), findsOneWidget);
+  });
   testWidgets('Onboarding leads a customer into Explore', (t) async {
     t.view.physicalSize = const Size(390, 844);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.resetPhysicalSize);
     addTearDown(t.view.resetDevicePixelRatio);
     SharedPreferences.setMockInitialValues({});
-    final d = Directory(await SharedPreferences.getInstance());
+    final d = Directory(await SharedPreferences.getInstance(), model: model);
     await t.pumpWidget(EthioSpots(d));
     await t.pumpAndSettle();
     expect(find.text('Get Started'), findsOneWidget);
@@ -79,7 +192,7 @@ void main() {
     addTearDown(t.view.resetPhysicalSize);
     addTearDown(t.view.resetDevicePixelRatio);
     SharedPreferences.setMockInitialValues({});
-    final d = Directory(await SharedPreferences.getInstance());
+    final d = Directory(await SharedPreferences.getInstance(), model: model);
     await t.pumpWidget(EthioSpots(d));
     await t.pumpAndSettle();
     await press(t, find.text('Get Started'));
@@ -130,7 +243,8 @@ void main() {
     await press(t, find.widgetWithText(ChoiceChip, 'Dining'));
     await press(t, find.text('Habesha Excellence'));
     await press(t, find.text('Reviews'));
-    await press(t, find.byTooltip('5 stars'));
+    await t.tap(find.byTooltip('5 stars'));
+    await t.pumpAndSettle();
     await t.enterText(find.byType(TextField).last, 'Fantastic lunch');
     await t.pumpAndSettle();
     await press(t, find.text('Post review'));
