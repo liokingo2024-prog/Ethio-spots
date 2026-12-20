@@ -24,7 +24,7 @@ class SpotImage extends StatelessWidget {
               spot.photo < 2 ? -1 : 1,
             ),
             child: Image.asset(
-              'assets/places.png',
+              'assets/places.jpg',
               width: size * 2.02,
               height: size * 2.02,
               fit: BoxFit.cover,
