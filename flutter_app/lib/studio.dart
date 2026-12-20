@@ -1,10 +1,33 @@
 part of 'main.dart';
 
+Future<String?> pickPhoto(BuildContext context) async {
+  try {
+    final file = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 960,
+      maxHeight: 960,
+      imageQuality: 78,
+    );
+    if (file == null) return null;
+    final bytes = await file.readAsBytes();
+    if (!context.mounted) return null;
+    if (bytes.length > 600000) {
+      message(context, 'Choose a smaller image (under 600 KB).');
+      return null;
+    }
+    return base64Encode(bytes);
+  } on PlatformException {
+    if (context.mounted) message(context, 'Could not open your gallery.');
+    return null;
+  }
+}
+
 class Studio extends StatelessWidget {
   final Directory d;
   const Studio(this.d, {super.key});
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final views = d.shops.fold(0, (n, s) => n + (d.views[s.id] ?? 0));
     final saved = d.shops.where((s) => d.saved.contains(s.id)).length;
     final ratings = d.inbox.map((r) => r.rating);
@@ -58,6 +81,33 @@ class Studio extends StatelessWidget {
       ),
       space,
       Panel(
+        Column(
+          children: [
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.dashboard_outlined),
+              title: const Text('Dashboard', style: strong),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => open(context, Dashboard(d)),
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.storefront_outlined),
+              title: const Text('Shop management', style: strong),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => open(context, ManageShops(d)),
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.rate_review_outlined),
+              title: const Text('Review management', style: strong),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => open(context, ReviewsAdmin(d)),
+            ),
+          ],
+        ),
+      ),
+      Panel(
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.forum_outlined),
@@ -96,7 +146,41 @@ class Studio extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(s.name, style: strong),
-                        Text(s.area),
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color:
+                                    (s.live ? scheme.primary : gold).withValues(
+                                      alpha: .2,
+                                    ),
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Text(
+                                s.live ? 'Live' : 'Pending',
+                                style: strong.copyWith(
+                                  fontSize: 11,
+                                  color: s.live
+                                      ? scheme.primary
+                                      : const Color(0xff9a6b00),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                s.area,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                            ),
+                          ],
+                        ),
                       ],
                     ),
                   ),
@@ -184,27 +268,14 @@ class _EditorState extends State<Editor> {
   late String category = old?.category ?? categories.first;
   late String photo = old?.image ?? '';
   late List<String> hours = List.of(old?.hours ?? standardHours);
+  late final Set<String> payments = old == null
+      ? {'Telebirr', 'CBE Birr', 'Cash'}
+      : {...old!.payments};
   final values = <String, String>{};
 
   Future<void> pick() async {
-    try {
-      final file = await ImagePicker().pickImage(
-        source: ImageSource.gallery,
-        maxWidth: 960,
-        maxHeight: 960,
-        imageQuality: 78,
-      );
-      if (file == null) return;
-      final bytes = await file.readAsBytes();
-      if (!mounted) return;
-      if (bytes.length > 600000) {
-        message(context, 'Choose a smaller image (under 600 KB).');
-        return;
-      }
-      setState(() => photo = base64Encode(bytes));
-    } on PlatformException {
-      if (mounted) message(context, 'Could not open your gallery.');
-    }
+    final picked = await pickPhoto(context);
+    if (picked != null && mounted) setState(() => photo = picked);
   }
 
   Widget field(
@@ -254,9 +325,13 @@ class _EditorState extends State<Editor> {
       },
       image: photo,
       phone: values['Phone']!,
-      telegram: values['Telegram (optional)']!,
+      telegram: cleanTelegram(values['Telegram (optional)']!),
       whatsapp: values['WhatsApp (optional)']!,
       hours: hours,
+      payments: paymentOptions.where(payments.contains).toList(),
+      ownerName: old != null && old!.ownerName.isNotEmpty
+          ? old!.ownerName
+          : (d.accountName.isNotEmpty ? d.accountName : 'Shop Owner Account'),
       owned: true,
       live: old?.live ?? true,
       stars: old?.stars ?? 0,
@@ -272,83 +347,116 @@ class _EditorState extends State<Editor> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(old == null ? 'Add shop' : 'Edit shop')),
-    body: Form(
-      key: form,
-      child: PageList([
-        if (photo.isNotEmpty)
-          ClipRRect(
-            borderRadius: BorderRadius.circular(18),
-            child: Image.memory(
-              base64Decode(photo),
-              height: 160,
-              fit: BoxFit.cover,
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Scaffold(
+      appBar: AppBar(title: Text(old == null ? 'Add shop' : 'Edit shop')),
+      body: Form(
+        key: form,
+        child: PageList([
+          if (photo.isNotEmpty)
+            ClipRRect(
+              borderRadius: BorderRadius.circular(18),
+              child: Image.memory(
+                base64Decode(photo),
+                height: 160,
+                fit: BoxFit.cover,
+              ),
             ),
+          OutlinedButton.icon(
+            onPressed: pick,
+            icon: const Icon(Icons.add_a_photo_outlined),
+            label: Text(photo.isEmpty ? 'Add photo' : 'Change photo'),
           ),
-        OutlinedButton.icon(
-          onPressed: pick,
-          icon: const Icon(Icons.add_a_photo_outlined),
-          label: Text(photo.isEmpty ? 'Add photo' : 'Change photo'),
-        ),
-        space,
-        field('Shop name', old?.name),
-        DropdownButtonFormField<String>(
-          initialValue: category,
-          decoration: const InputDecoration(labelText: 'Category'),
-          items: [
-            for (final c in categories)
-              DropdownMenuItem(value: c, child: Text(c)),
-          ],
-          onChanged: (s) => setState(() => category = s!),
-        ),
-        space,
-        field('Description', old?.about, lines: 3),
-        field('Address or landmark', old?.area),
-        field(
-          'Phone',
-          old?.phone,
-          optional: old != null && old!.phone.isEmpty,
-          prefix: '+251 ',
-          keyboard: TextInputType.phone,
-          pattern: RegExp(r'^[79]\d{8}$'),
-          error: 'Use 9 digits starting with 7 or 9',
-        ),
-        field(
-          'Telegram (optional)',
-          old?.telegram,
-          optional: true,
-          prefix: 't.me/',
-          pattern: RegExp(r'^[a-zA-Z0-9_]+$'),
-          error: 'Enter the username only',
-        ),
-        field(
-          'WhatsApp (optional)',
-          old?.whatsapp,
-          optional: true,
-          prefix: 'wa.me/',
-          keyboard: TextInputType.phone,
-          pattern: RegExp(r'^\d{9,15}$'),
-          error: 'Include the country code, digits only',
-        ),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.schedule),
-          title: const Text('Business hours'),
-          subtitle: Text(
-            '${hours.where((s) => s != 'Closed').length} days open',
+          space,
+          field('Shop name', old?.name),
+          DropdownButtonFormField<String>(
+            initialValue: category,
+            decoration: const InputDecoration(labelText: 'Category'),
+            items: [
+              for (final c in categories)
+                DropdownMenuItem(value: c, child: Text(c)),
+            ],
+            onChanged: (s) => setState(() => category = s!),
           ),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () async {
-            final result = await open<List<String>>(context, Hours(hours));
-            if (result != null && mounted) setState(() => hours = result);
-          },
-        ),
-        space,
-        FilledButton(onPressed: submit, child: const Text('Save shop')),
-      ]),
-    ),
-  );
+          space,
+          field('Description', old?.about, lines: 3),
+          field('Address or landmark', old?.area),
+          field(
+            'Phone',
+            old?.phone,
+            optional: old != null && old!.phone.isEmpty,
+            prefix: '+251 ',
+            keyboard: TextInputType.phone,
+            pattern: RegExp(r'^[79]\d{8}$'),
+            error: 'Use 9 digits starting with 7 or 9',
+          ),
+          field(
+            'Telegram (optional)',
+            old?.telegram,
+            optional: true,
+            prefix: 't.me/',
+            pattern: RegExp(r'^[a-zA-Z0-9_]+$'),
+            error: 'Enter the username only',
+          ),
+          field(
+            'WhatsApp (optional)',
+            old?.whatsapp,
+            optional: true,
+            prefix: 'wa.me/',
+            keyboard: TextInputType.phone,
+            pattern: RegExp(r'^\d{9,15}$'),
+            error: 'Include the country code, digits only',
+          ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.schedule),
+            title: const Text('Business hours'),
+            subtitle: Text(
+              '${hours.where((s) => s != 'Closed').length} days open',
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () async {
+              final result = await open<List<String>>(context, Hours(hours));
+              if (result != null && mounted) setState(() => hours = result);
+            },
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Accepted payments',
+            style: strong.copyWith(fontSize: 13),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              for (final p in paymentOptions)
+                FilterChip(
+                  shape: const StadiumBorder(),
+                  side: BorderSide.none,
+                  showCheckmark: false,
+                  selectedColor: scheme.primary,
+                  labelStyle: strong.copyWith(
+                    fontSize: 12,
+                    color: payments.contains(p)
+                        ? scheme.onPrimary
+                        : scheme.onSurface,
+                  ),
+                  label: Text(p),
+                  selected: payments.contains(p),
+                  onSelected: (v) => setState(
+                    () => v ? payments.add(p) : payments.remove(p),
+                  ),
+                ),
+            ],
+          ),
+          space,
+          FilledButton(onPressed: submit, child: const Text('Save shop')),
+        ]),
+      ),
+    );
+  }
 }
 
 class Hours extends StatefulWidget {

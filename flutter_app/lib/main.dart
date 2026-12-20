@@ -6,9 +6,12 @@ import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'directory.dart';
 
+part 'i18n.dart';
 part 'discovery.dart';
 part 'details.dart';
 part 'studio.dart';
+part 'onboarding.dart';
+part 'workspace.dart';
 
 const pine = Color(0xff10523f);
 const gold = Color(0xffedac34);
@@ -92,7 +95,7 @@ class EthioSpots extends StatelessWidget {
             Expanded(child: child!),
           ],
         ),
-        home: Shell(data),
+        home: data.onboarded ? Shell(data) : OnboardingFlow(data),
       );
     },
   );
@@ -167,7 +170,15 @@ class Shell extends StatefulWidget {
 }
 
 class _ShellState extends State<Shell> {
+  final scaffoldKey = GlobalKey<ScaffoldState>();
   int index = 0;
+  @override
+  void initState() {
+    super.initState();
+    index = widget.data.landingTab.clamp(0, 3);
+    widget.data.landingTab = 0;
+  }
+
   void select(int i) => setState(() => index = i);
   @override
   Widget build(BuildContext context) {
@@ -178,6 +189,8 @@ class _ShellState extends State<Shell> {
         if (!didPop) select(0);
       },
       child: Scaffold(
+        key: scaffoldKey,
+        drawer: AppDrawer(d, onTab: select),
         body: SafeArea(
           bottom: false,
           child: IndexedStack(
@@ -249,6 +262,17 @@ class Settings extends StatelessWidget {
             'This profile and its activity stay on this device.',
             textAlign: TextAlign.center,
           ),
+          if (d.role.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                d.role == 'owner' ? 'Shop Owner' : 'Customer',
+                textAlign: TextAlign.center,
+                style: strong.copyWith(
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+              ),
+            ),
           space,
           FilledButton(
             onPressed: () async {
@@ -310,16 +334,7 @@ class Settings extends StatelessWidget {
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.info_outline),
             title: const Text('About Ethio-spots'),
-            onTap: () => showAboutDialog(
-              context: context,
-              applicationName: 'Ethio-spots',
-              applicationVersion: '1.0',
-              children: [
-                const Text(
-                  'Discover Ethiopia’s local places. This offline guide uses sample listings, illustrative photography and hours. Confirm details before visiting.',
-                ),
-              ],
-            ),
+            onTap: () => aboutApp(context),
           ),
         ],
       ),
