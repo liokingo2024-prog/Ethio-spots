@@ -389,62 +389,31 @@ class Details extends StatelessWidget {
                           Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Container(
-                                height: 190,
-                                clipBehavior: Clip.antiAlias,
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(16),
-                                  gradient: RadialGradient(
-                                    center: const Alignment(0, -.1),
-                                    radius: .95,
-                                    colors: [
-                                      scheme.primary.withValues(alpha: .26),
-                                      scheme.primary.withValues(alpha: .05),
-                                    ],
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(16),
+                                child: MapView(
+                                  latitude: s.latitude,
+                                  longitude: s.longitude,
+                                  height: 210,
+                                  zoom: 15,
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              Row(
+                                children: [
+                                  Icon(
+                                    Icons.my_location_rounded,
+                                    size: 16,
+                                    color: scheme.primary,
                                   ),
-                                ),
-                                child: Stack(
-                                  alignment: Alignment.center,
-                                  children: [
-                                    Positioned(
-                                      top: -18,
-                                      right: -18,
-                                      child: Icon(
-                                        Icons.explore_outlined,
-                                        size: 120,
-                                        color: scheme.primary.withValues(
-                                          alpha: .12,
-                                        ),
-                                      ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      '${s.latitude.toStringAsFixed(4)}° N, ${s.longitude.toStringAsFixed(4)}° E',
+                                      style: strong.copyWith(fontSize: 12),
                                     ),
-                                    const Icon(
-                                      Icons.location_on_rounded,
-                                      size: 52,
-                                      color: gold,
-                                    ),
-                                    Positioned(
-                                      bottom: 12,
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 12,
-                                          vertical: 5,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: scheme.surface.withValues(
-                                            alpha: .92,
-                                          ),
-                                          borderRadius: BorderRadius.circular(
-                                            30,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          '${s.latitude.toStringAsFixed(4)}° N, ${s.longitude.toStringAsFixed(4)}° E',
-                                          style: strong.copyWith(fontSize: 11),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                                  ),
+                                ],
                               ),
                               space,
                               Text('Location & Directions', style: display(22)),

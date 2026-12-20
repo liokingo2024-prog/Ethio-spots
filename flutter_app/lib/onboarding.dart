@@ -33,6 +33,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   String phoneError = '';
   String category = '';
   String photo = '';
+  double mapLat = 9.0192, mapLng = 38.7525;
   bool payTelebirr = true, payCbeBirr = true, payMPesa = false, payCash = true;
 
   final email = TextEditingController();
@@ -117,6 +118,8 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
         ],
         payments: payments,
         landmark: landmark.text.trim(),
+        latitude: mapLat,
+        longitude: mapLng,
         ownerName: d.accountName.isNotEmpty ? d.accountName : 'Shop Owner Account',
         owned: true,
         live: true,
@@ -224,88 +227,107 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   Widget _welcome(BuildContext context) {
     final d = widget.data;
     return Scaffold(
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xff0c3a2d), Color(0xff10523f), Color(0xff081f19)],
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          Image.asset(
+            'assets/highlands.jpg',
+            fit: BoxFit.cover,
+            errorBuilder: (context, error, stack) =>
+                const ColoredBox(color: Color(0xff0c3a2d)),
           ),
-        ),
-        child: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 520),
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(26, 40, 26, 40),
-                children: [
-                  Row(
-                    children: [
-                      const CircleAvatar(
-                        radius: 18,
-                        backgroundColor: gold,
-                        child: Icon(
-                          Icons.location_on_rounded,
-                          size: 24,
-                          color: pine,
-                        ),
-                      ),
-                      gutter,
-                      Text(
-                        'Ethio-spots',
-                        style: display(24).copyWith(color: paper),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 48),
-                  Text(
-                    t(d, 'welcomeTitle'),
-                    style: display(38).copyWith(color: paper),
-                  ),
-                  space,
-                  Text(
-                    t(d, 'welcomeSubtitle'),
-                    style: TextStyle(
-                      color: paper.withValues(alpha: .8),
-                      fontSize: 16,
-                      height: 1.55,
-                    ),
-                  ),
-                  const SizedBox(height: 36),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: gold,
-                        foregroundColor: const Color(0xff192819),
-                        minimumSize: const Size(48, 56),
-                      ),
-                      onPressed: () => setState(() => step = _Step.signIn),
-                      icon: const Icon(Icons.arrow_forward_rounded),
-                      label: Text(t(d, 'getStarted')),
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  Row(
-                    children: [
-                      const Icon(Icons.offline_bolt_outlined, size: 16, color: gold),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          t(d, 'offlineModeLabel'),
-                          style: TextStyle(
-                            color: paper.withValues(alpha: .65),
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Color(0x66102e25),
+                  Color(0xcc081f19),
+                  Color(0xff081f19),
                 ],
               ),
             ),
           ),
-        ),
+          SafeArea(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(26, 40, 26, 40),
+                  children: [
+                    Row(
+                      children: [
+                        const CircleAvatar(
+                          radius: 18,
+                          backgroundColor: gold,
+                          child: Icon(
+                            Icons.location_on_rounded,
+                            size: 24,
+                            color: pine,
+                          ),
+                        ),
+                        gutter,
+                        Text(
+                          'Ethio-spots',
+                          style: display(24).copyWith(color: paper),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 48),
+                    Text(
+                      t(d, 'welcomeTitle'),
+                      style: display(38).copyWith(color: paper),
+                    ),
+                    space,
+                    Text(
+                      t(d, 'welcomeSubtitle'),
+                      style: TextStyle(
+                        color: paper.withValues(alpha: .8),
+                        fontSize: 16,
+                        height: 1.55,
+                      ),
+                    ),
+                    const SizedBox(height: 36),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: gold,
+                          foregroundColor: const Color(0xff192819),
+                          minimumSize: const Size(48, 56),
+                        ),
+                        onPressed: () => setState(() => step = _Step.signIn),
+                        icon: const Icon(Icons.arrow_forward_rounded),
+                        label: Text(t(d, 'getStarted')),
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.offline_bolt_outlined,
+                          size: 16,
+                          color: gold,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            t(d, 'offlineModeLabel'),
+                            style: TextStyle(
+                              color: paper.withValues(alpha: .65),
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -865,85 +887,46 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       title: t(d, 'ownerStep3Title'),
       subtitle: t(d, 'ownerStep3Subtitle'),
       children: [
+        Text(t(d, 'mapTitle'), style: strong.copyWith(fontSize: 13)),
+        const SizedBox(height: 8),
         Container(
-          height: 200,
+          height: 260,
+          clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(22),
-            gradient: RadialGradient(
-              center: Alignment.center,
-              radius: 1.1,
-              colors: [
-                scheme.primary.withValues(alpha: .28),
-                scheme.surface,
-              ],
+            border: Border.all(
+              color: scheme.outlineVariant.withValues(alpha: .5),
             ),
-            border: Border.all(color: scheme.outlineVariant.withValues(alpha: .5)),
           ),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.location_on_rounded, size: 48, color: gold),
-                    Container(
-                      width: 12,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: Colors.black26,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Positioned(
-                left: 14,
-                right: 14,
-                top: 14,
-                child: Text(
-                  t(d, 'mapTitle'),
-                  style: strong.copyWith(fontSize: 13),
-                ),
-              ),
-              Positioned(
-                left: 14,
-                right: 14,
-                bottom: 14,
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        t(d, 'mapDesc'),
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: scheme.surface,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        '9.0192° N, 38.7525° E',
-                        style: strong.copyWith(
-                          fontSize: 11,
-                          color: scheme.primary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+          child: MapView(
+            latitude: mapLat,
+            longitude: mapLng,
+            height: 260,
+            zoom: 13,
+            pickable: true,
+            onPick: (p) => setState(() {
+              mapLat = p.latitude;
+              mapLng = p.longitude;
+            }),
           ),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Icon(Icons.location_on_outlined, size: 16, color: scheme.primary),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                '${mapLat.toStringAsFixed(4)}° N, ${mapLng.toStringAsFixed(4)}° E',
+                style: strong.copyWith(fontSize: 12, color: scheme.primary),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Text(
+          t(d, 'mapDesc'),
+          style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
         ),
         space,
         TextField(

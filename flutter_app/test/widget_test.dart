@@ -98,6 +98,11 @@ void main() {
     final step3 = find.byType(TextField);
     await t.enterText(step3.at(0), 'Bole Medhanialem');
     await t.enterText(step3.at(1), 't.me/mycafe');
+    final map = find.byType(MapView).first;
+    await t.ensureVisible(map);
+    await t.pumpAndSettle();
+    await t.tapAt(t.getRect(map).center + const Offset(40, 30));
+    await t.pumpAndSettle();
     await press(t, find.text('Complete Sync & Save'));
     expect(find.text('Enterprise Synced Successfully!'), findsOneWidget);
     await press(t, find.text('Continue'));
@@ -105,6 +110,10 @@ void main() {
     final saved = Directory(d.prefs);
     final shop = saved.spots.last;
     expect(shop.name, 'My Cafe');
+    expect(shop.latitude, isNot(9.0192));
+    expect(shop.longitude, isNot(38.7525));
+    expect(shop.latitude, closeTo(9.014, 0.01));
+    expect(shop.longitude, closeTo(38.759, 0.01));
     expect(shop.category, 'Coffee');
     expect(shop.owned, isTrue);
     expect(shop.payments, ['Telebirr', 'CBE Birr', 'Cash']);
@@ -165,6 +174,34 @@ void main() {
       expect(find.text(shop.name), findsOneWidget);
     },
   );
+  testWidgets('Shop location picker updates coordinates in the editor', (
+    t,
+  ) async {
+    await start(t);
+    await press(t, find.text('Studio'));
+    await press(t, find.text('Add shop'));
+    expect(find.text('9.0192°, 38.7525°'), findsOneWidget);
+    await press(t, find.text('Shop location'));
+    final map = find.byType(MapView);
+    expect(map, findsOneWidget);
+    await t.tapAt(t.getRect(map).center + const Offset(-60, -40));
+    await t.pumpAndSettle();
+    final shown = t.widget<Text>(find.textContaining('° N').last).data!;
+    final latText = shown.split('°')[0];
+    final lngText = shown.split(', ')[1].split('°')[0];
+    await press(t, find.text('Save pin'));
+    expect(find.text('9.0192°, 38.7525°'), findsNothing);
+    expect(find.text('$latText°, $lngText°'), findsOneWidget);
+  });
+  testWidgets('Shop detail location tab shows the map and pin coordinates', (
+    t,
+  ) async {
+    await start(t);
+    await press(t, find.text('Entoto Park'));
+    await press(t, find.text('Location'));
+    expect(find.byType(MapView), findsOneWidget);
+    expect(find.text('9.0815° N, 38.7645° E'), findsOneWidget);
+  });
   testWidgets('Narrow layout and dark mode', (t) async {
     final d = await start(t, width: 320);
     await press(t, find.text('Profile'));

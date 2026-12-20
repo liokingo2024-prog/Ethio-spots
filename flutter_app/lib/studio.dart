@@ -267,6 +267,8 @@ class _EditorState extends State<Editor> {
   late final old = widget.spot;
   late String category = old?.category ?? categories.first;
   late String photo = old?.image ?? '';
+  late double latitude = old?.latitude ?? 9.0192;
+  late double longitude = old?.longitude ?? 38.7525;
   late List<String> hours = List.of(old?.hours ?? standardHours);
   late final Set<String> payments = old == null
       ? {'Telebirr', 'CBE Birr', 'Cash'}
@@ -329,6 +331,8 @@ class _EditorState extends State<Editor> {
       whatsapp: values['WhatsApp (optional)']!,
       hours: hours,
       payments: paymentOptions.where(payments.contains).toList(),
+      latitude: latitude,
+      longitude: longitude,
       ownerName: old != null && old!.ownerName.isNotEmpty
           ? old!.ownerName
           : (d.accountName.isNotEmpty ? d.accountName : 'Shop Owner Account'),
@@ -382,6 +386,28 @@ class _EditorState extends State<Editor> {
           space,
           field('Description', old?.about, lines: 3),
           field('Address or landmark', old?.area),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.location_on_outlined),
+            title: const Text('Shop location', style: strong),
+            subtitle: Text(
+              '${latitude.toStringAsFixed(4)}°, ${longitude.toStringAsFixed(4)}°',
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () async {
+              final picked = await open<MapPoint>(
+                context,
+                MapPickerPage(latitude: latitude, longitude: longitude),
+              );
+              if (picked != null && mounted) {
+                setState(() {
+                  latitude = picked.latitude;
+                  longitude = picked.longitude;
+                });
+              }
+            },
+          ),
+          space,
           field(
             'Phone',
             old?.phone,

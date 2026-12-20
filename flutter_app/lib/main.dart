@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:math' as math;
+import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -12,6 +14,7 @@ part 'details.dart';
 part 'studio.dart';
 part 'onboarding.dart';
 part 'workspace.dart';
+part 'map.dart';
 
 const pine = Color(0xff10523f);
 const gold = Color(0xffedac34);
