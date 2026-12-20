@@ -19,17 +19,13 @@ class ShopAssistant extends StatefulWidget {
 }
 
 class _ShopAssistantState extends State<ShopAssistant> {
-  final input = TextEditingController();
+  late final input = TextEditingController(text: widget.initial);
   final scroll = ScrollController();
-  final turns = <({String question, String answer, List<Spot> matches})>[];
+  final turns = <ChatTurn>[];
   Directory get d => widget.d;
   late Spot? selected = widget.owner ? d.shops.firstOrNull : widget.spot;
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.initial.trim().isNotEmpty) ask(widget.initial);
-  }
+  String? pending, error;
+  bool get busy => pending != null;
 
   @override
   void dispose() {
@@ -38,35 +34,55 @@ class _ShopAssistantState extends State<ShopAssistant> {
     super.dispose();
   }
 
-  void select(Spot? s) {
+  void clear() {
     setState(() {
-      selected = s;
       turns.clear();
       input.clear();
+      error = null;
     });
   }
 
-  void ask(String text) {
-    final question = text.trim();
-    if (question.isEmpty) return;
-    final shop = widget.owner
-        ? selected
-        : d.ai.mentionedShop(question) ?? selected;
-    final matches = shop == null ? d.ai.search(question) : <Spot>[];
-    final answer = shop != null
-        ? d.ai.answer(shop, question, owner: widget.owner)
-        : matches.isEmpty
-        ? 'I couldn’t find a matching spot. Try another area or a shorter search.'
-        : 'Choose a spot to ask about hours, payments or reviews.';
+  Future<void> settings() async {
+    final before = d.connection;
+    await open(context, AiSettings(d));
+    if (!mounted) return;
     setState(() {
-      if (selected != shop) turns.clear();
-      selected = shop;
-      turns.add((question: question, answer: answer, matches: matches));
+      if (before != d.connection) turns.clear();
+      error = null;
+    });
+  }
+
+  Future<void> ask(String text) async {
+    final question = text.trim();
+    if (busy || question.isEmpty) return;
+    if (d.connection == null) {
+      input.text = question;
+      await settings();
+      return;
+    }
+    setState(() {
+      pending = question;
+      error = null;
       input.clear();
     });
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (scroll.hasClients) scroll.jumpTo(scroll.position.maxScrollExtent);
-    });
+    if (scroll.hasClients) scroll.jumpTo(0);
+    try {
+      final turn = await d.assistant.chat(
+        question,
+        shop: selected,
+        owner: widget.owner,
+        history: turns,
+      );
+      if (mounted) setState(() => turns.add(turn));
+    } on AiError catch (e) {
+      if (!mounted) return;
+      setState(() {
+        error = e.message;
+        input.text = question;
+      });
+    } finally {
+      if (mounted) setState(() => pending = null);
+    }
   }
 
   Widget scope(Spot shop) {
@@ -82,7 +98,13 @@ class _ShopAssistantState extends State<ShopAssistant> {
               child: Text(s.name, overflow: TextOverflow.ellipsis),
             ),
         ],
-        onChanged: select,
+        onChanged: busy
+            ? null
+            : (value) {
+                if (value == null || value == selected) return;
+                selected = value;
+                clear();
+              },
       );
     }
     return ListTile(
@@ -98,47 +120,154 @@ class _ShopAssistantState extends State<ShopAssistant> {
         overflow: TextOverflow.ellipsis,
       ),
       subtitle: Text(shop.area, maxLines: 1, overflow: TextOverflow.ellipsis),
-      onTap: () {
-        if (widget.spot == shop) {
-          Navigator.pop(context);
-        } else {
-          d.views[shop.id] = (d.views[shop.id] ?? 0) + 1;
-          d.persist();
-          open(context, Details(d, shop));
-        }
-      },
-      trailing: widget.spot == shop
-          ? const Icon(Icons.chevron_right)
-          : IconButton(
-              tooltip: 'Search all spots',
-              onPressed: () => select(null),
-              icon: const Icon(Icons.close),
+    );
+  }
+
+  Widget welcome() {
+    final prompts = widget.owner
+        ? ['Improve my listing', 'Summarize my reviews', 'Show my views']
+        : selected == null
+        ? [
+            'Quiet coffee in Bole',
+            'An outdoor walk',
+            'Dinner with live music',
+            'Open now',
+          ]
+        : ['Opening hours', 'Payments', 'Reviews', 'Where is it?', 'Contact'];
+    return ListView(
+      padding: const EdgeInsets.symmetric(vertical: 18),
+      children: [
+        const Align(
+          alignment: Alignment.centerLeft,
+          child: CircleAvatar(
+            backgroundColor: pine,
+            radius: 25,
+            child: Icon(Icons.auto_awesome, color: gold),
+          ),
+        ),
+        space,
+        Text(
+          widget.owner
+              ? 'How can I help your shop?'
+              : selected == null
+              ? 'What would you like to find?'
+              : 'What would you like to know?',
+          style: display(30),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          widget.owner
+              ? 'Ask about your listing, recent reviews or activity on this device.'
+              : selected == null
+              ? 'Tell me what you have in mind. I can compare places, check hours and help narrow your choices.'
+              : 'Ask about this spot’s details and reviews.',
+        ),
+        space,
+        if (d.connection == null)
+          AiSetupPanel(settings)
+        else
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              for (final prompt in prompts)
+                ActionChip(label: Text(prompt), onPressed: () => ask(prompt)),
+            ],
+          ),
+      ],
+    );
+  }
+
+  Widget exchange(String question, ChatTurn? turn) {
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Align(
+          alignment: Alignment.centerRight,
+          child: Container(
+            decoration: BoxDecoration(
+              color: scheme.primary,
+              borderRadius: BorderRadius.circular(20),
             ),
+            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+            child: Text(question, style: TextStyle(color: scheme.onPrimary)),
+          ),
+        ),
+        space,
+        if (turn == null)
+          const Panel(
+            Row(
+              children: [
+                SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                gutter,
+                Text('Checking listings…'),
+              ],
+            ),
+          )
+        else
+          Panel(
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SelectableText(
+                  turn.answer,
+                  style: const TextStyle(height: 1.5),
+                ),
+                for (final s in turn.matches.where((s) => s.live)) ...[
+                  const Divider(height: 24),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: SizedBox.square(
+                        dimension: 44,
+                        child: SpotImage(s),
+                      ),
+                    ),
+                    title: Text(s.name, style: strong),
+                    subtitle: Text('${s.category} · ${s.area}'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () {
+                      d.views[s.id] = (d.views[s.id] ?? 0) + 1;
+                      d.persist();
+                      open(context, Details(d, s));
+                    },
+                  ),
+                ],
+              ],
+            ),
+          ),
+      ],
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final shop = selected;
-    final prompts = shop == null
-        ? [
-            'Quiet coffee in Bole',
-            'An outdoor walk',
-            'Open now',
-            'Lunch near Kazanchis',
-          ]
-        : [
-            if (widget.owner) ...['Improve my listing', 'Show my views'],
-            'Opening hours',
-            'Payments',
-            'Reviews',
-            'Where is it?',
-            'Contact',
-          ];
     return Scaffold(
       appBar: AppBar(
-        title: Text(d.tr('Shop assistant', 'የሱቅ ረዳት', 'Gargaaraa suuqii')),
+        title: Text(
+          shop == null
+              ? d.tr('AI chat', 'AI ውይይት', 'Haasawa AI')
+              : d.tr('Shop assistant', 'የሱቅ ረዳት', 'Gargaaraa suuqii'),
+        ),
+        actions: [
+          if (turns.isNotEmpty)
+            IconButton(
+              tooltip: 'New chat',
+              onPressed: busy ? null : clear,
+              icon: const Icon(Icons.add_comment_outlined),
+            ),
+          IconButton(
+            tooltip: aiSettingsTitle(d),
+            onPressed: busy ? null : settings,
+            icon: const Icon(Icons.tune_rounded),
+          ),
+        ],
       ),
       body: SafeArea(
         child: Center(
@@ -151,112 +280,48 @@ class _ShopAssistantState extends State<ShopAssistant> {
                 children: [
                   if (shop != null) scope(shop),
                   Expanded(
-                    child: ListView(
-                      controller: scroll,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      keyboardDismissBehavior:
-                          ScrollViewKeyboardDismissBehavior.onDrag,
-                      children: [
-                        if (turns.isEmpty) ...[
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: CircleAvatar(
-                              backgroundColor: pine,
-                              radius: 25,
-                              child: const Icon(
-                                Icons.auto_awesome,
-                                color: gold,
-                              ),
-                            ),
+                    child: turns.isEmpty && !busy
+                        ? welcome()
+                        : ListView.builder(
+                            controller: scroll,
+                            reverse: true,
+                            keyboardDismissBehavior:
+                                ScrollViewKeyboardDismissBehavior.onDrag,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            itemCount: turns.length + (busy ? 1 : 0),
+                            itemBuilder: (context, i) {
+                              if (busy && i == 0) {
+                                return exchange(pending!, null);
+                              }
+                              final turn =
+                                  turns[turns.length - 1 - i + (busy ? 1 : 0)];
+                              return exchange(turn.question, turn);
+                            },
                           ),
-                          space,
-                          Text(
-                            widget.owner
-                                ? 'How can I help your shop?'
-                                : shop == null
-                                ? 'What are you looking for?'
-                                : 'What would you like to know?',
-                            style: display(30),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            widget.owner
-                                ? 'Check your listing, find unanswered reviews or see how many views you have.'
-                                : shop == null
-                                ? 'Describe a place, neighborhood or payment method. I’ll look through the listings on this device.'
-                                : 'I’ll answer using this listing and its reviews.',
-                          ),
-                          space,
-                        ],
-                        for (final turn in turns) ...[
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: Container(
-                              decoration: BoxDecoration(
-                                color: scheme.primary,
-                                borderRadius: BorderRadius.circular(20),
-                              ),
-                              padding: const EdgeInsets.symmetric(
-                                vertical: 12,
-                                horizontal: 16,
-                              ),
-                              child: Text(
-                                turn.question,
-                                style: TextStyle(color: scheme.onPrimary),
-                              ),
-                            ),
-                          ),
-                          space,
-                          Panel(
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                SelectableText(
-                                  turn.answer,
-                                  style: const TextStyle(height: 1.5),
-                                ),
-                                for (final s in turn.matches.take(5))
-                                  ListTile(
-                                    contentPadding: EdgeInsets.zero,
-                                    title: Text(s.name, style: strong),
-                                    subtitle: Text('${s.category} · ${s.area}'),
-                                    trailing: const Icon(Icons.chevron_right),
-                                    onTap: () => select(s),
-                                  ),
-                                if (turn.matches.length > 5)
-                                  const Text(
-                                    'Showing the first five. Add a neighborhood to narrow your search.',
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ],
-                        if (turns.isEmpty ||
-                            shop != null ||
-                            turns.last.matches.isEmpty)
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 6,
-                            children: [
-                              for (final prompt in prompts)
-                                if (!turns.any((t) => t.question == prompt))
-                                  ActionChip(
-                                    label: Text(prompt),
-                                    onPressed: () => ask(prompt),
-                                  ),
-                            ],
-                          ),
-                      ],
-                    ),
                   ),
+                  if (error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Text(
+                        error!,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                    ),
                   Row(
                     children: [
                       Expanded(
                         child: TextField(
                           controller: input,
+                          enabled: !busy,
+                          maxLength: 1500,
+                          maxLines: 3,
+                          minLines: 1,
                           textInputAction: TextInputAction.send,
                           onSubmitted: ask,
                           decoration: InputDecoration(
+                            counterText: '',
                             hintText: shop == null
                                 ? 'Find a spot…'
                                 : 'Ask a question…',
@@ -266,7 +331,7 @@ class _ShopAssistantState extends State<ShopAssistant> {
                       gutter,
                       IconButton.filled(
                         tooltip: 'Send',
-                        onPressed: () => ask(input.text),
+                        onPressed: busy ? null : () => ask(input.text),
                         icon: const Icon(Icons.arrow_upward_rounded),
                       ),
                     ],
@@ -274,9 +339,9 @@ class _ShopAssistantState extends State<ShopAssistant> {
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 10),
                     child: Text(
-                      d.model == null
-                          ? 'Keyword matching · On this device'
-                          : 'On-device AI · Works best in English',
+                      d.connection == null
+                          ? 'Connect a provider to chat'
+                          : '${d.connection!.provider.label} · Check important details with the shop',
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.bodySmall,
                     ),

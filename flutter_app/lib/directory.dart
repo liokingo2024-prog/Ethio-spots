@@ -4,10 +4,12 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'ai_api.dart';
 import 'embeddings.dart';
 
 part 'shop_ai.dart';
 part 'listing_draft.dart';
+part 'assistant_data.dart';
 
 const categories = [
   'Coffee',
@@ -444,6 +446,17 @@ class Directory extends ChangeNotifier {
   Embeddings? _model;
   Embeddings? get model => _model;
   late final ai = ShopAI(this);
+  final AiApi api;
+  late final assistant = DirectoryAssistant(this);
+
+  // Test credentials have a session lifetime. They never enter directory.v1.
+  AiConnection? _connection = AiConnection.buildDefault;
+  AiConnection? get connection => _connection;
+
+  void configureAi(AiConnection? value) {
+    _connection = value;
+    notifyListeners();
+  }
 
   void enableModel(Embeddings model) {
     if (_model != null) return;
@@ -451,7 +464,8 @@ class Directory extends ChangeNotifier {
     notifyListeners();
   }
 
-  Directory(this.prefs, {Embeddings? model}) : _model = model {
+  Directory(this.prefs, {Embeddings? model, AiApi? api})
+    : _model = model, api = api ?? AiApi() {
     final raw = prefs.getString('directory.v1');
     if (raw == null) return;
     final data = jsonDecode(raw);
@@ -514,6 +528,7 @@ class Directory extends ChangeNotifier {
   }
 
   void signOut() {
+    _connection = AiConnection.buildDefault;
     onboarded = false;
     role = '';
     accountName = '';

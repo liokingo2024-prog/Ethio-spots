@@ -132,7 +132,7 @@ class _DiscoverState extends State<Discover> {
             onPressed: () =>
                 open(context, ShopAssistant(d, initial: search.text)),
             icon: const Icon(Icons.auto_awesome_rounded, size: 17),
-            label: Text(d.tr('Ask AI', 'AI ይጠይቁ', 'AI gaafadhu')),
+            label: Text(d.tr('AI chat', 'AI ውይይት', 'Haasawa AI')),
           ),
         ],
       ),

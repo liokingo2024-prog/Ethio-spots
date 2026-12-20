@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'ai_api.dart';
 import 'directory.dart';
 import 'embeddings.dart';
 
@@ -19,6 +20,7 @@ part 'onboarding.dart';
 part 'workspace.dart';
 part 'map.dart';
 part 'assistant.dart';
+part 'ai_settings.dart';
 part 'draft_page.dart';
 
 const pine = Color(0xff10523f);
@@ -284,7 +286,7 @@ class Settings extends StatelessWidget {
             style: display(24),
           ),
           const Text(
-            'This profile and its activity stay on this device.',
+            'Your profile is stored on this device.',
             textAlign: TextAlign.center,
           ),
           if (d.role.isNotEmpty)
@@ -330,6 +332,14 @@ class Settings extends StatelessWidget {
     Panel(
       Column(
         children: [
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.auto_awesome_rounded),
+            title: Text(aiSettingsTitle(d), style: strong),
+            subtitle: Text(d.connection?.label ?? 'Connect an API for chat and drafts'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => open(context, AiSettings(d)),
+          ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             secondary: const Icon(Icons.dark_mode_outlined),

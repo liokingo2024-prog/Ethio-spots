@@ -1,4 +1,5 @@
 import 'package:ethio_spots/main.dart';
+import 'package:ethio_spots/ai_api.dart';
 import 'package:ethio_spots/embeddings.dart';
 import 'package:ethio_spots/directory.dart';
 import 'package:flutter/material.dart';
@@ -6,15 +7,26 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'fake_api.dart';
+
 late Embeddings model;
 
-Future<Directory> start(WidgetTester t, {double width = 390}) async {
+Future<Directory> start(
+  WidgetTester t, {
+  double width = 390,
+  AiApi? api,
+}) async {
   t.view.physicalSize = Size(width, 844);
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.resetPhysicalSize);
   addTearDown(t.view.resetDevicePixelRatio);
   SharedPreferences.setMockInitialValues({});
-  final d = Directory(await SharedPreferences.getInstance(), model: model);
+  final d = Directory(
+    await SharedPreferences.getInstance(),
+    model: model,
+    api: api,
+  );
+  if (api != null) d.configureAi(firebase);
   d.onboarded = true;
   await t.pumpWidget(EthioSpots(d));
   await t.pumpAndSettle();
@@ -56,28 +68,156 @@ void main() {
     expect(find.text('No spots saved yet'), findsOneWidget);
   });
   testWidgets(
-    'Explore assistant selects a match, answers follow-ups and resets',
+    'Settings tests and disconnects a provider without storing the key',
     (t) async {
-      await start(t, width: 320);
-      await t.enterText(find.byType(TextField), 'An outdoor walk');
+      var calls = 0;
+      final d = await start(
+        t,
+        api: fakeApi((payload) {
+          calls++;
+          expect(payload['contents'], isNotNull);
+          return {
+            'candidates': [
+              {
+                'content': {
+                  'parts': [
+                    {'text': '{"ok":true}'},
+                  ],
+                },
+              },
+            ],
+          };
+        }),
+      );
+      d.configureAi(null);
       await t.pumpAndSettle();
-      expect(find.text('Entoto Park'), findsOneWidget);
-      await press(t, find.text('Ask AI'));
-      await press(t, find.text('Entoto Park'));
-      await press(t, find.text('Payments'));
-      expect(find.textContaining('Telebirr, Cash'), findsOneWidget);
-      await t.enterText(find.byType(TextField), 'telephone');
+      await press(t, find.text('Profile'));
+      await press(t, find.text('AI settings'));
+      final key = find.byType(TextField).first;
+      expect(t.widget<TextField>(key).obscureText, isTrue);
+      await t.enterText(key, 'temporary-token');
+      await press(t, find.text('Test and connect'));
+      expect(calls, 1);
+      expect(d.connection?.provider, AiProvider.gemini);
+      await press(t, find.text('AI settings'));
+      await press(t, find.text('Disconnect'));
+      expect(d.connection, isNull);
+    },
+  );
+  testWidgets('No API calls from typing or opening Explore chat', (t) async {
+    final d = await start(
+      t,
+      width: 320,
+      api: fakeApi((_) => fail('unexpected request')),
+    );
+    d.configureAi(null);
+    await t.enterText(find.byType(TextField), 'An outdoor walk');
+    await t.pumpAndSettle();
+    expect(find.text('Entoto Park'), findsOneWidget);
+    await press(t, find.text('AI chat'));
+    expect(find.text('Set up AI'), findsOneWidget);
+    expect(find.text('An outdoor walk'), findsOneWidget);
+    await press(t, find.text('Set up AI'));
+    expect(find.text('Test API key'), findsOneWidget);
+  });
+  testWidgets('Explore chat links results and maintains follow-up context', (
+    t,
+  ) async {
+    final requests = <Payload>[];
+    await start(
+      t,
+      width: 320,
+      api: fakeApi((body) {
+        requests.add(body);
+        return requests.length == 1
+            ? {
+                'answer': 'Try the shaded trails.',
+                'shopIds': ['entoto'],
+              }
+            : {'answer': 'Telebirr and cash are listed.'};
+      }),
+    );
+    await t.enterText(find.byType(TextField), 'An outdoor walk');
+    await t.pumpAndSettle();
+    await press(t, find.text('AI chat'));
+    expect(requests, isEmpty);
+    await press(t, find.byTooltip('Send'));
+    expect(find.text('Try the shaded trails.'), findsOneWidget);
+    await press(t, find.text('Entoto Park'));
+    expect(find.text('About this spot'), findsOneWidget);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField), 'What payments do they take?');
+    await press(t, find.byTooltip('Send'));
+    expect(find.text('Telebirr and cash are listed.'), findsOneWidget);
+    expect(requests.last['history'].single['question'], 'An outdoor walk');
+    await press(t, find.byTooltip('New chat'));
+    expect(find.text('Try the shaded trails.'), findsNothing);
+  });
+  testWidgets(
+    'Failed chat restores the question for retry without fake replies',
+    (t) async {
+      var calls = 0;
+      await start(
+        t,
+        api: fakeApi((payload) {
+          expect(payload['history'], isEmpty);
+          expect(payload['question'], 'Where can I get a latte?');
+          calls++;
+          return calls == 1
+              ? {'answer': null}
+              : {'answer': 'Try Tomoca Coffee.'};
+        }),
+      );
+      await press(t, find.text('AI chat'));
+      await t.enterText(find.byType(TextField), 'Where can I get a latte?');
       await press(t, find.byTooltip('Send'));
-      expect(find.textContaining('No contact details'), findsOneWidget);
-      await press(t, find.byTooltip('Search all spots'));
-      await press(t, find.text('Quiet coffee in Bole'));
-      expect(find.text('Lalibela Cafe'), findsOneWidget);
+      expect(find.text(AiError.invalid.message), findsOneWidget);
+      expect(
+        t.widget<TextField>(find.byType(TextField)).controller!.text,
+        'Where can I get a latte?',
+      );
+      await press(t, find.byTooltip('Send'));
+      expect(find.text('Try Tomoca Coffee.'), findsOneWidget);
+      expect(find.text(AiError.invalid.message), findsNothing);
+    },
+  );
+  testWidgets(
+    'Editing AI notes invalidates a previous draft without sending anything',
+    (t) async {
+      var calls = 0;
+      await start(
+        t,
+        api: fakeApi((payload) {
+          calls++;
+          return {'name': 'Arada', 'description': 'First proposal'};
+        }),
+      );
+      await press(t, find.text('Studio'));
+      await press(t, find.text('Add shop'));
+      await press(t, find.text('Draft with AI'));
+      await t.enterText(find.byType(TextField), 'Arada in Bole');
+      await t.pumpAndSettle();
+      await press(t, find.text('Generate draft'));
+      expect(find.text('Apply draft'), findsOneWidget);
+      await t.enterText(find.byType(TextField), 'Arada in Piazza');
+      await t.pumpAndSettle();
+      expect(find.text('Apply draft'), findsNothing);
+      expect(find.text('First proposal'), findsNothing);
+      expect(calls, 1);
     },
   );
   testWidgets('Customers can ask about a listing from its detail page', (
     t,
   ) async {
-    await start(t);
+    await start(
+      t,
+      api: fakeApi((payload) {
+        expect(payload['task'], 'shop');
+        expect(payload['shops'].single['id'], 'entoto');
+        return {'answer': '08:00–18:00 daily.'};
+      }),
+    );
     await press(t, find.text('Entoto Park'));
     await t.tap(find.text('Ask about this spot'));
     await t.pumpAndSettle();
@@ -87,7 +227,18 @@ void main() {
   testWidgets('Owner can switch assistant context, including hidden listings', (
     t,
   ) async {
-    await start(t);
+    await start(
+      t,
+      api: fakeApi((payload) {
+        expect(payload['task'], 'owner');
+        final shop = payload['shops'].single;
+        return {
+          'answer': shop['visible']
+              ? '2 unanswered reviews'
+              : 'turn on visibility',
+        };
+      }),
+    );
     await press(t, find.text('Studio'));
     await press(t, find.text('Shop assistant'));
     await press(t, find.text('Improve my listing'));
@@ -101,7 +252,22 @@ void main() {
   testWidgets('Draft is reviewed, editable, then saved only on request', (
     t,
   ) async {
-    final d = await start(t);
+    var calls = 0;
+    final d = await start(
+      t,
+      api: fakeApi((payload) {
+        calls++;
+        expect(payload['task'], 'draft');
+        return {
+          'name': 'Mimi',
+          'description': 'Local pharmacy',
+          'category': 'Pharmacy',
+          'phone': '911223344',
+          'area': 'Bole',
+          'payments': ['M-Pesa'],
+        };
+      }),
+    );
     final count = d.spots.length;
     await press(t, find.text('Studio'));
     await press(t, find.text('Add shop'));
@@ -112,6 +278,9 @@ void main() {
       'Mimi in Bole, drugstore. We accept M-Pesa. 0911223344',
     );
     await t.pumpAndSettle();
+    expect(calls, 0);
+    await press(t, find.text('Generate draft'));
+    expect(calls, 1);
     expect(find.text('Pharmacy'), findsOneWidget);
     expect(find.text('Selam'), findsOneWidget);
     await press(t, find.text('Apply draft'));
@@ -128,7 +297,19 @@ void main() {
   });
   testWidgets('Owner onboarding can start with a reviewed AI draft', (t) async {
     SharedPreferences.setMockInitialValues({});
-    final d = Directory(await SharedPreferences.getInstance(), model: model);
+    final d = Directory(
+      await SharedPreferences.getInstance(),
+      model: model,
+      api: fakeApi(
+        (_) => {
+          'name': 'Arada',
+          'area': 'Piazza',
+          'category': 'Dining',
+          'description': 'Arada serves lunch and dinner.',
+          'payments': ['Cash'],
+        },
+      ),
+    )..configureAi(firebase);
     await t.pumpWidget(EthioSpots(d));
     await t.pumpAndSettle();
     for (final action in [
@@ -145,6 +326,7 @@ void main() {
       'Arada in Piazza, serving lunch and dinner. Cash only.',
     );
     await t.pumpAndSettle();
+    await press(t, find.text('Generate draft'));
     await press(t, find.text('Apply draft'));
     expect(find.text('Dining / ምግብ'), findsOneWidget);
     expect(find.text('Arada serves lunch and dinner.'), findsOneWidget);

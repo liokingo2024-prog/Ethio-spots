@@ -26,13 +26,34 @@ Build a static web version with `flutter build web`. Serve the contents of `buil
 - **Dashboard** and management screens show the Kotlin app's welcome header, view/likes/rating cards, sample reviews, review distribution filters (All Reviews, With Photos, Critical, Positive), shop cards with Live/Pending status, delete and expand actions.
 - **Profile** sets a display name, theme and navigation language. English, Amharic and Afaan Oromoo are available for navigation and the onboarding flow, which mirrors the Kotlin app's translated strings. Forms and sample listings are in English.
 
-## On-device AI
+## API chat and shop drafts
 
-- In **Explore**, try “an outdoor walk”, “a bite to eat” or “coffee in Bole that takes M-Pesa”. The search ranks matching words and related concepts. Known areas, selected categories, payment methods, saved status and “open now” narrow the results. Opening hours use Addis Ababa time.
-- Choose **Ask AI** and select a result, or open a listing and choose **Ask about this spot**. Ask “Are they open on Sunday?”, “Can I pay with Telebirr?” or “What do people think?”. The assistant answers from the listing and local reviews. Use **Studio → Shop assistant** to choose one of your shops, check views and find ways to improve the listing.
-- Choose **Draft with AI** during owner onboarding or in **Studio → Add shop**. Try “Mimi Coffee in Bole, serving espresso and fresh pastries. We accept Telebirr and cash.” The draft combines a category suggestion with details extracted from your notes. Review it before applying, then check the form, hours, payments and map pin before saving.
+Open **Profile → AI settings** or **Explore → AI chat → Set up AI**. Choose Gemini or OpenAI, enter a temporary test key, check the model ID for your account and tap **Test and connect**. The test sends a small request with no directory data. The provider may charge for requests. Keys stay in memory for this session and clear on disconnect, sign-out or restart. Use test keys only on trusted devices. A browser user can inspect network requests.
 
-The app runs a compact English embedding model locally. Search also recognizes several Amharic and Afaan Oromoo category words. Answers and drafts use structured templates, so unusual phrasing may be missed. The assistant has no live inventory, pricing or external knowledge. Questions and raw draft notes stay in memory. Applied listing fields are saved with the rest of the local directory when you save the shop. No API key is needed. Keyword matching remains available while the model loads or if its files are missing.
+- **Explore → AI chat** opens a conversation. Try “I need a quiet café in Bole” followed by “Which of those take M-Pesa?” Tap a recommendation to open the actual listing. Typing in search and opening chat make no AI calls. Sending a message or tapping a suggestion does.
+- **Ask about this spot** on a detail page uses the selected listing and review excerpts. **Studio → Shop assistant** adds activity and review counts from the selected owned shop. Switching shops clears the conversation.
+- **Draft with AI** is available during owner onboarding and in **Studio → Add shop**. Try “Mimi Coffee in Bole, serving espresso and fresh pastries. We accept Telebirr and cash.” Select **Generate draft**, review the proposal, then **Apply draft**. Existing manual entries take priority. Check the hours, payments and map pin before saving. A draft request includes notes and selected form fields. No listing is published automatically.
+
+Explore sends up to 40 visible listings from the current local directory, with short review excerpts. For larger directories it prioritizes recent recommendations and local search results. Chat includes up to six previous exchanges. The app excludes profile details, reviewer names, photos and private shop activity from discovery requests. Your messages, notes, public listing text and reviews may themselves contain personal data. Avoid entering secrets. Connected providers process submitted content under their own terms. Generated text can be wrong. Recommendation cards use only IDs from the supplied visible listings.
+
+### Connecting your Firebase endpoint
+
+Choose **Firebase HTTPS** in AI settings to test a trusted HTTPS function URL. To make it the default, set the GitHub Actions repository variable `FIREBASE_AI_URL` to that public URL and rebuild Pages. For other builds pass `--dart-define=FIREBASE_AI_URL=https://YOUR-FUNCTION-URL` to Flutter. Keep provider credentials in server-side secret storage. Build variables and client bundles are public.
+
+The app expects a JSON POST endpoint, such as a Firebase HTTPS `onRequest` function. Return a JSON object directly with a 2xx status. Allow CORS for your web origin, including OPTIONS and the Content-Type header. The client sends no provider key or Firebase identity token to this endpoint. The server should validate inputs and limit usage. Never use client-supplied shop or owner fields as authorization. The app still uses its local directory and has no Firestore connection.
+
+| Request task | Other JSON fields | Example response |
+| --- | --- | --- |
+| `test` | None | `{"ok":true}` |
+| `explore` | `question`, `shops`, `history`, `language`, `addisTime` | `{"answer":"Try Lalibela Cafe in Bole.","shopIds":["lalibela"]}` |
+| `shop` or `owner` | Same fields, scoped to one shop | `{"answer":"Two reviews are waiting for replies.","shopIds":[]}` |
+| `draft` | `notes`, `existing`, `categories`, `paymentOptions`, `language` | `{"name":"Mimi Coffee","area":"Bole","category":"Coffee","description":"Mimi Coffee serves espresso.","payments":["Cash"]}` |
+
+The draft may include a nine-digit local `phone` supplied in the notes. The client checks categories, payment options and phone numbers. See `lib/assistant_data.dart` for the exact payloads. Tests use simulated HTTP responses, so running them requires no credentials.
+
+## On-device smart search
+
+In **Explore**, try “an outdoor walk”, “a bite to eat” or “coffee in Bole that takes M-Pesa”. The search ranks matching words and related concepts. Known areas, selected categories, payment methods, saved status and “open now” narrow results. Hours use Addis Ababa time. The search needs no key and recognizes several Amharic and Afaan Oromoo category words. Keyword matching remains available while the English model loads.
 
 The bundled model is [MinishLab potion-base-2M](https://huggingface.co/minishlab/potion-base-2M/tree/389b9f64be5aa4ae7a6bc6fe95ef20ce485ae5da), distributed under the [MIT license](assets/Potion-LICENSE.txt). To regenerate the 64-dimensional quantized table and vocabulary with Python 3 and NumPy, run `python3 tool/pack_embeddings.py`. It downloads and checks the pinned files. Flutter builds use the checked-in assets directly.
 

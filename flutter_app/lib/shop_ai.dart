@@ -59,24 +59,6 @@ const _topics = {
   'Hardware': 'hardware construction tools metal cement building materials',
 };
 
-const _questions = {
-  'hours': 'business hours schedule opening closing times days weekend',
-  'payments': 'payment pay money cash accepted cards banking',
-  'location':
-      'address location directions street neighborhood situated nearby landmark',
-  'contact': 'contact telephone mobile call number messaging reach',
-  'reviews': 'customer reviews ratings feedback opinions recommend experiences',
-  'about':
-      'description specialty products services offers activities highlights',
-};
-
-const _ownerQuestions = {
-  ..._questions,
-  'improve': 'suggestions improve enhance optimize profile listing advice tips',
-  'performance':
-      'statistics views traffic visits analytics engagement performance',
-};
-
 class ShopAI {
   final Directory directory;
   ShopAI(this.directory);
@@ -112,33 +94,6 @@ class ShopAI {
     );
     if (matches.length == 1) return matches.first.key;
     return _nearest(text, _topics, .36);
-  }
-
-  Spot? mentionedShop(String question) {
-    final q = _normalize(question);
-    // A longer shop name can contain a shorter one. Do not answer for the
-    // shorter listing if the user named a different, hidden business.
-    final names = {
-      for (final s in directory.spots) s: _normalize(s.name.split(' / ').first),
-    };
-    final exact = names.keys.where(
-      (s) => names[s]!.isNotEmpty && _contains(q, names[s]!),
-    );
-    if (exact.isNotEmpty) {
-      return exact.length == 1 && exact.first.live ? exact.first : null;
-    }
-    // "Is Tomoca open?" may use just the distinctive part of a name.
-    final areas = directory.spots.map((s) => _normalize(s.area)).toSet();
-    final matches = names.keys.where((s) {
-      final first = names[s]!.split(' ').first;
-      return s.live &&
-          first.length >= 4 &&
-          _contains(q, first) &&
-          !areas.contains(first) &&
-          !_filler.contains(first) &&
-          !_categories.values.any((terms) => _contains(terms, first));
-    });
-    return matches.length == 1 ? matches.first : null;
   }
 
   static final _filler =
@@ -250,118 +205,5 @@ class ShopAI {
       });
     }
     return results.map((e) => e.$1).toList();
-  }
-
-  String answer(Spot s, String question, {bool owner = false, DateTime? at}) {
-    final q = _normalize(question);
-    final words = q.split(' ').toSet();
-    bool mentions(String list) => list.split(' ').any(words.contains);
-    final reviews = directory.forSpot(s).toList();
-    final day = days.indexWhere((day) => _contains(q, day.toLowerCase()));
-    final time = at ?? addisTime();
-    final payment = paymentOptions
-        .where((p) => _contains(q, _normalize(p)))
-        .firstOrNull;
-    final intent = switch (q) {
-      _ when owner && mentions('views performance stats statistics') =>
-        'performance',
-      _ when owner && mentions('improve tips improvements missing update') =>
-        'improve',
-      _
-          when payment != null ||
-              mentions('pay payments payment accept card cards ክፍያ') =>
-        'payments',
-      _ when mentions('phone contact number call telegram whatsapp ስልክ') =>
-        'contact',
-      _ when mentions('rating reviews feedback stars rated review ratings') =>
-        'reviews',
-      _
-          when mentions(
-                'address where location directions landmark map located አድራሻ',
-              ) ||
-              _contains(q, 'get there') =>
-        'location',
-      _ when mentions('parking delivery wifi prices cost price') => null,
-      _
-          when day >= 0 ||
-              mentions(
-                'open opens opening hours closed close closes closing today tomorrow weekend weekends time ሰዓት',
-              ) =>
-        'hours',
-      _
-          when mentions('about offer offers services special sell known') ||
-              q == _normalize(s.name.split(' / ').first) ||
-              q == _normalize(s.name.split(' ').first) ||
-              _contains(q, 'tell me more') =>
-        'about',
-      _ => _nearest(q, owner ? _ownerQuestions : _questions, .45),
-    };
-    if (intent == 'improve') {
-      final pending = reviews.where((r) => r.reply.trim().isEmpty).length;
-      final tasks = [
-        if (!s.live) 'Check the details and turn on visibility when ready.',
-        if (s.image.isEmpty)
-          'Add a storefront photo so visitors can recognize the shop.',
-        if (s.phone.isEmpty) 'Add a contact number.',
-        if (s.payments.isEmpty) 'List the payment methods you accept.',
-        if (pending > 0)
-          'Reply to $pending unanswered ${pending == 1 ? 'review' : 'reviews'}.',
-        if (s.about.length < 60) 'Describe a signature product or service.',
-      ];
-      return tasks.isEmpty
-          ? 'Your listing covers the basics. Check that your hours and location are current.'
-          : tasks.join('\n\n');
-    }
-    if (intent == 'performance') {
-      return '${directory.views[s.id] ?? 0} views and ${reviews.length} reviews on this device. ${reviews.where((r) => r.reply.isEmpty).length} awaiting a reply.';
-    }
-    switch (intent) {
-      case 'hours':
-        if (s.hours.length < 7) {
-          return 'The weekly schedule is incomplete. Check with the shop.';
-        }
-        if (mentions('weekend weekends')) {
-          return 'Saturday: ${s.hours[5]}\nSunday: ${s.hours[6]} (Addis time)';
-        }
-        final index = day >= 0
-            ? day
-            : mentions('tomorrow')
-            ? time.weekday % 7
-            : time.weekday - 1;
-        final status = index == time.weekday - 1
-            ? (openNow(s, at: time) ? 'Open now. ' : 'Closed now. ')
-            : '';
-        return '$status${days[index]}: ${s.hours[index]} (Addis time).';
-      case 'payments':
-        if (s.payments.isEmpty) {
-          return 'No payment methods are listed. Check with the shop before visiting.';
-        }
-        final note = payment != null && !s.payments.contains(payment)
-            ? '$payment is unconfirmed. '
-            : '';
-        return '${note}Listed payment methods: ${s.payments.join(', ')}.';
-      case 'contact':
-        final details = [
-          if (s.phone.isNotEmpty) '+251 ${s.phone}',
-          if (s.telegram.isNotEmpty) 'Telegram: t.me/${s.telegram}',
-          if (s.whatsapp.isNotEmpty) 'WhatsApp: wa.me/${s.whatsapp}',
-        ];
-        return details.isEmpty
-            ? 'No contact details are listed.'
-            : details.join('\n');
-      case 'location':
-        return s.landmark.isEmpty ? s.address : s.landmark;
-      case 'reviews':
-        final rating = directory.rating(s);
-        final summary = rating > 0
-            ? 'Rated ${rating.toStringAsFixed(1)} out of 5. '
-            : '';
-        if (reviews.isEmpty) return '${summary}No written reviews yet.';
-        final quote = reviews.first.note;
-        return '$summary${reviews.length} written ${reviews.length == 1 ? 'review' : 'reviews'}.\n\nLatest review: “$quote”';
-      case 'about':
-        return s.about;
-    }
-    return 'I couldn’t confirm that from this listing. Ask about hours, payment, location, contact details or reviews.';
   }
 }

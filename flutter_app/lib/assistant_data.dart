@@ -1,0 +1,142 @@
+part of 'directory.dart';
+
+class ChatTurn {
+  const ChatTurn(this.question, this.answer, this.matches);
+  final String question, answer;
+  final List<Spot> matches;
+
+  Map<String, Object> toJson() => {
+    'question': question,
+    'answer': answer,
+    'shopIds': [for (final s in matches) s.id],
+  };
+}
+
+/// Builds a fresh, read-only view for each request. Never serialize Directory,
+/// Spot or Review wholesale since those records include private fields and images.
+class DirectoryAssistant {
+  DirectoryAssistant(this.d);
+  final Directory d;
+
+  AiConnection get _connection => d.connection ?? (throw AiError.missing);
+
+  Map<String, Object> _listing(Spot s, DateTime now, AiTask task) {
+    final reviews = d.forSpot(s).toList();
+    return {
+      'id': s.id,
+      'name': s.name,
+      'category': s.category,
+      'area': s.area,
+      'landmark': s.landmark,
+      'description': _clip(s.about, 750),
+      'payments': s.payments,
+      'openNow': openNow(s, at: now),
+      if (s.hours.length == days.length)
+        'hours': Map.fromIterables(days, s.hours),
+      if (d.rating(s) > 0)
+        'rating': double.parse(d.rating(s).toStringAsFixed(1)),
+      'reviewCount': reviews.length,
+      'reviews': [
+        for (final r in reviews.take(task == AiTask.explore ? 2 : 8))
+          {
+            'stars': r.rating,
+            'text': _clip(r.note, 240),
+            if (task == AiTask.owner) 'replied': r.reply.trim().isNotEmpty,
+          },
+      ],
+      if (task == AiTask.shop && s.phone.isNotEmpty) 'phone': '+251${s.phone}',
+      if (task == AiTask.owner) ...{
+        'visible': s.live,
+        'viewsOnDevice': d.views[s.id] ?? 0,
+        'unansweredReviews': reviews
+            .where((r) => r.reply.trim().isEmpty)
+            .length,
+        'hasPhoto': s.image.isNotEmpty,
+        'hasPhone': s.phone.isNotEmpty,
+      },
+    };
+  }
+
+  String _clip(String text, int limit) =>
+      text.length > limit ? '${text.substring(0, limit)}…' : text;
+
+  Future<ChatTurn> chat(
+    String question, {
+    Spot? shop,
+    bool owner = false,
+    List<ChatTurn> history = const [],
+  }) async {
+    final connection = _connection;
+    final task = owner
+        ? AiTask.owner
+        : shop != null
+        ? AiTask.shop
+        : AiTask.explore;
+    final now = addisTime();
+    final recent = history.reversed.take(6).toList().reversed;
+    final List<Spot> shops;
+    if (task != AiTask.explore) {
+      if (shop == null ||
+          !d.spots.contains(shop) ||
+          (owner ? !shop.owned : !shop.live)) {
+        throw const AiError('This shop is no longer available.');
+      }
+      shops = [shop];
+    } else {
+      final live = d.spots.where((s) => s.live).toList();
+      // Keep the prompt bounded in larger directories. Include the most recent
+      // recommendations for follow-ups, then rank candidates using local search.
+      shops = live.length <= 40
+          ? live
+          : <Spot>{
+              if (history.isNotEmpty)
+                ...history.last.matches.where(live.contains),
+              ...d.ai.search(question, at: now),
+              ...live,
+            }.take(40).toList();
+    }
+
+    final result = await d.api.request(connection, task, {
+      'language': languages[d.language],
+      'addisTime': '${now.toIso8601String().split('.').first}+03:00',
+      'question': question,
+      'history': [for (final turn in recent) turn.toJson()],
+      'shops': [for (final s in shops) _listing(s, now, task)],
+    });
+    final answer = result['answer'];
+    final ids = result['shopIds'] ?? const [];
+    if (answer is! String || answer.trim().isEmpty || ids is! List) {
+      throw AiError.invalid;
+    }
+    final allowed = {
+      for (final s in shops)
+        if (task == AiTask.explore && s.live && d.spots.contains(s)) s.id: s,
+    };
+    final matches = ids
+        .whereType<String>()
+        .toSet()
+        .map((id) => allowed[id])
+        .whereType<Spot>()
+        .take(5)
+        .toList();
+    return ChatTurn(question, answer.trim(), matches);
+  }
+
+  Future<ListingDraft> draft(String notes, ListingDraft existing) async {
+    final response = await d.api.request(_connection, AiTask.draft, {
+      'notes': notes,
+      'language': languages[d.language],
+      'existing': {
+        if (existing.name.isNotEmpty) 'name': existing.name,
+        if (existing.description.isNotEmpty)
+          'description': existing.description,
+        if (existing.area.isNotEmpty) 'area': existing.area,
+        if (existing.category.isNotEmpty) 'category': existing.category,
+        if (existing.payments != null) 'payments': existing.payments,
+      },
+      'categories': categories,
+      'paymentOptions': paymentOptions,
+    });
+    return existing.withSuggestions(response, notes);
+  }
+}

@@ -11,23 +11,70 @@ class DraftPage extends StatefulWidget {
 
 class _DraftPageState extends State<DraftPage> {
   String notes = '';
+  ListingDraft? proposal;
+  bool busy = false;
+  String? error;
+
+  Future<void> settings() async {
+    final before = widget.d.connection;
+    await open(context, AiSettings(widget.d));
+    if (!mounted) return;
+    setState(() {
+      if (before != widget.d.connection) proposal = null;
+      error = null;
+    });
+  }
+
+  Future<void> generate() async {
+    if (busy || notes.trim().isEmpty) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      busy = true;
+      error = null;
+      proposal = null;
+    });
+    try {
+      final result = await widget.d.assistant.draft(
+        notes.trim(),
+        widget.existing,
+      );
+      if (mounted) setState(() => proposal = result);
+    } on AiError catch (e) {
+      if (mounted) setState(() => error = e.message);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final draft = widget.existing.complete(widget.d.ai, notes);
-    final fields = {
-      'Shop name': draft.name,
-      'Category': draft.category,
-      'Description': draft.description,
-      'Address or landmark': draft.area,
-      if (draft.phone.isNotEmpty) 'Phone': '+251 ${draft.phone}',
-      if (draft.payments != null)
-        'Payments': draft.payments!.isEmpty
-            ? 'Select payment methods in the form'
-            : draft.payments!.join(', '),
-    }..removeWhere((key, value) => value.isEmpty);
+    final draft = proposal;
+    final fields =
+        draft == null
+              ? <String, String>{}
+              : {
+                  'Shop name': draft.name,
+                  'Category': draft.category,
+                  'Description': draft.description,
+                  'Address or landmark': draft.area,
+                  if (draft.phone.isNotEmpty) 'Phone': '+251 ${draft.phone}',
+                  if (draft.payments != null)
+                    'Payments': draft.payments!.isEmpty
+                        ? 'Select payment methods in the form'
+                        : draft.payments!.join(', '),
+                }
+          ..removeWhere((key, value) => value.isEmpty);
     return Scaffold(
-      appBar: AppBar(title: const Text('Draft with AI')),
+      appBar: AppBar(
+        title: const Text('Draft with AI'),
+        actions: [
+          IconButton(
+            tooltip: aiSettingsTitle(widget.d),
+            onPressed: busy ? null : settings,
+            icon: const Icon(Icons.tune_rounded),
+          ),
+        ],
+      ),
       body: PageList([
         Text('Describe your shop', style: display(30)),
         space,
@@ -36,7 +83,8 @@ class _DraftPageState extends State<DraftPage> {
         ),
         space,
         TextField(
-          maxLength: 750,
+          enabled: !busy,
+          maxLength: 1500,
           minLines: 4,
           maxLines: 7,
           textCapitalization: TextCapitalization.sentences,
@@ -44,9 +92,46 @@ class _DraftPageState extends State<DraftPage> {
             hintText:
                 'Mimi Coffee in Bole, serving espresso and fresh pastries. We accept Telebirr and cash.',
           ),
-          onChanged: (value) => setState(() => notes = value),
+          onChanged: (value) => setState(() {
+            notes = value;
+            proposal = null;
+            error = null;
+          }),
         ),
-        if (fields.isNotEmpty) ...[
+        if (widget.d.connection == null)
+          AiSetupPanel(settings)
+        else ...[
+          FilledButton.tonalIcon(
+            onPressed: busy || notes.trim().isEmpty ? null : generate,
+            icon: busy
+                ? const SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.auto_awesome_rounded),
+            label: Text(
+              busy
+                  ? 'Drafting…'
+                  : draft == null
+                  ? 'Generate draft'
+                  : 'Generate again',
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Your notes and form details will be sent to ${widget.d.connection!.provider.label}.',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+        if (error != null) ...[
+          space,
+          Text(
+            error!,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        ],
+        if (draft != null && fields.isNotEmpty) ...[
           space,
           Text('Review your draft', style: display(24)),
           const SizedBox(height: 8),
@@ -77,14 +162,6 @@ class _DraftPageState extends State<DraftPage> {
             label: const Text('Apply draft'),
           ),
         ],
-        space,
-        Text(
-          widget.d.model == null
-              ? 'Keyword matching on this device'
-              : 'Processed on this device · Works best in English',
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
       ]),
     );
   }
