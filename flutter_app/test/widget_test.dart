@@ -110,7 +110,7 @@ void main() {
     await start(t, width: 320);
     final button = find.byType(FloatingActionButton);
     final initial = t.getRect(button);
-    expect(initial.right, 304);
+    expect(initial.right, t.getRect(find.byType(SpotGrid)).right);
     expect(
       initial.bottom,
       lessThan(t.getTopLeft(find.byType(NavigationBar)).dy),
@@ -137,6 +137,30 @@ void main() {
     expect(button, findsNothing);
     await press(t, find.widgetWithText(NavigationDestination, 'Explore'));
     expect(button, findsOneWidget);
+  });
+
+  testWidgets('Chat follows the listing column when the window resizes', (
+    t,
+  ) async {
+    await start(t, width: 1440);
+    final chat = find.byType(FloatingActionButton);
+    final grid = find.byType(SpotGrid);
+    final nav = find.byType(NavigationBar);
+    expect(t.getRect(chat).right, t.getRect(grid).right);
+    expect(t.getRect(chat).right, lessThan(1440 - 100));
+    expect(t.widget<NavigationBar>(nav).backgroundColor, Colors.transparent);
+    expect(
+      t.getRect(find.byType(ListView).first).bottom,
+      greaterThan(t.getRect(nav).bottom),
+    );
+    await t.drag(find.byType(ListView).first, const Offset(0, -1800));
+    await t.pumpAndSettle();
+    expect(t.getRect(chat).right, t.getRect(grid).right);
+    expect(t.getRect(grid).bottom, lessThan(t.getRect(chat).top));
+    t.view.physicalSize = const Size(390, 844);
+    await t.pumpAndSettle();
+    expect(t.getRect(chat).right, t.getRect(grid).right);
+    expect(t.getRect(chat).bottom, lessThan(t.getRect(nav).top));
   });
 
   testWidgets('No API calls from typing or opening Explore chat', (t) async {

@@ -38,60 +38,65 @@ class _AppNavigation extends StatelessWidget {
       minimum: const EdgeInsets.fromLTRB(12, 4, 12, 10),
       child: Center(
         heightFactor: 1,
-        child: Container(
+        child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 680),
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            color: scheme.surface,
+          child: ClipRRect(
             borderRadius: BorderRadius.circular(26),
-            border: Border.all(
-              color: scheme.outlineVariant.withValues(alpha: .45),
-            ),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x15102d23),
-                blurRadius: 17,
-                offset: Offset(0, 3),
-              ),
-            ],
-          ),
-          child: NavigationBarTheme(
-            data: NavigationBarThemeData(
-              iconTheme: WidgetStateProperty.resolveWith(
-                (states) => IconThemeData(
-                  color: states.contains(WidgetState.selected)
-                      ? gold
-                      : scheme.onSurfaceVariant,
-                  size: 24,
+            child: BackdropFilter(
+              // Preserve contrast over photos while the listings scroll behind the tabs.
+              filter: ImageFilter.compose(
+                inner: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                outer: ColorFilter.mode(
+                  Theme.of(
+                    context,
+                  ).scaffoldBackgroundColor.withValues(alpha: .58),
+                  BlendMode.srcOver,
                 ),
               ),
-              labelTextStyle: WidgetStateProperty.resolveWith((states) {
-                final selected = states.contains(WidgetState.selected);
-                return strong.copyWith(
-                  color: selected ? scheme.primary : scheme.onSurfaceVariant,
-                  fontSize: MediaQuery.sizeOf(context).width < 360 ? 10 : 11.5,
-                  fontVariations: [FontVariation('wght', selected ? 800 : 600)],
-                );
-              }),
-            ),
-            child: NavigationBar(
-              height: 72,
-              elevation: 0,
-              backgroundColor: Colors.transparent,
-              indicatorColor: pine,
-              indicatorShape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-              selectedIndex: index,
-              onDestinationSelected: onTab,
-              destinations: [
-                for (final dest in destinations)
-                  NavigationDestination(
-                    icon: Icon(dest.icon),
-                    selectedIcon: Icon(dest.selected),
-                    label: dest.name,
+              child: NavigationBarTheme(
+                data: NavigationBarThemeData(
+                  iconTheme: WidgetStateProperty.resolveWith(
+                    (states) => IconThemeData(
+                      color: states.contains(WidgetState.selected)
+                          ? gold
+                          : scheme.onSurface,
+                      size: 24,
+                    ),
                   ),
-              ],
+                  labelTextStyle: WidgetStateProperty.resolveWith((states) {
+                    final selected = states.contains(WidgetState.selected);
+                    return strong.copyWith(
+                      color: selected ? scheme.primary : scheme.onSurface,
+                      fontSize: MediaQuery.sizeOf(context).width < 360
+                          ? 10
+                          : 11.5,
+                      fontVariations: [
+                        FontVariation('wght', selected ? 800 : 600),
+                      ],
+                    );
+                  }),
+                ),
+                child: NavigationBar(
+                  height: 72,
+                  elevation: 0,
+                  backgroundColor: Colors.transparent,
+                  surfaceTintColor: Colors.transparent,
+                  indicatorColor: pine,
+                  indicatorShape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  selectedIndex: index,
+                  onDestinationSelected: onTab,
+                  destinations: [
+                    for (final dest in destinations)
+                      NavigationDestination(
+                        icon: Icon(dest.icon),
+                        selectedIcon: Icon(dest.selected),
+                        label: dest.name,
+                      ),
+                  ],
+                ),
+              ),
             ),
           ),
         ),

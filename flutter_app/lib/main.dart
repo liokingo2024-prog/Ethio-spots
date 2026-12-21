@@ -1,6 +1,7 @@
 import 'dart:async' show TimeoutException;
 import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 import 'package:flutter/foundation.dart'
     show LicenseRegistry, LicenseEntryWithLineBreaks, kIsWeb;
 import 'package:flutter/gestures.dart' show PointerScrollEvent;
@@ -160,24 +161,52 @@ Future<T?> open<T>(BuildContext context, Widget page) =>
 class PageList extends StatelessWidget {
   final List<Widget> children;
   final double width;
-  const PageList(this.children, {this.width = 680, super.key});
+  final Widget? floatingButton;
+  const PageList(
+    this.children, {
+    this.width = 680,
+    this.floatingButton,
+    super.key,
+  });
+
   @override
-  Widget build(BuildContext context) => Align(
-    alignment: Alignment.topCenter,
-    child: ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: width),
-      child: ListView(
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 36),
-        children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: children,
-          ),
-        ],
+  Widget build(BuildContext context) {
+    const inset = 20.0;
+    final bottom = MediaQuery.paddingOf(context).bottom;
+    final list = ListView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      padding: EdgeInsets.fromLTRB(
+        inset,
+        14,
+        inset,
+        bottom + (floatingButton == null ? 36 : 92),
       ),
-    ),
-  );
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: children,
+        ),
+      ],
+    );
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: width),
+        child: floatingButton == null
+            ? list
+            : Stack(
+                children: [
+                  list,
+                  Positioned(
+                    right: inset,
+                    bottom: bottom + 10,
+                    child: floatingButton!,
+                  ),
+                ],
+              ),
+      ),
+    );
+  }
 }
 
 class Panel extends StatelessWidget {
@@ -224,6 +253,7 @@ class _ShellState extends State<Shell> {
       },
       child: Scaffold(
         key: scaffoldKey,
+        extendBody: true,
         drawer: _AppDrawer(d, destinations, index, select),
         body: SafeArea(
           bottom: false,
