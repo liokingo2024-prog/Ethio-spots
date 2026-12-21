@@ -23,7 +23,9 @@ class _ShopAssistantState extends State<ShopAssistant> {
   final scroll = ScrollController();
   final turns = <ChatTurn>[];
   Directory get d => widget.d;
-  late Spot? selected = widget.owner ? d.shops.firstOrNull : widget.spot;
+  late Spot? selected = widget.owner
+      ? (d.shops.contains(widget.spot) ? widget.spot : d.shops.firstOrNull)
+      : widget.spot;
   String? pending, error;
   ChatTurn? replacing;
   final activity = <ToolActivity>[];
@@ -304,7 +306,9 @@ class _ShopAssistantState extends State<ShopAssistant> {
         key: ObjectKey(shop),
         initialValue: shop,
         isExpanded: true,
-        decoration: const InputDecoration(labelText: 'Your shop'),
+        decoration: InputDecoration(
+          labelText: d.tr('Your shop', 'ሱቅዎ', 'Suuqii keessan'),
+        ),
         items: [
           for (final s in d.shops)
             DropdownMenuItem(
@@ -506,7 +510,7 @@ class _ShopAssistantState extends State<ShopAssistant> {
         title: Text(
           shop == null && !widget.owner
               ? d.tr('AI chat', 'AI ውይይት', 'Haasawa AI')
-              : d.tr('Shop assistant', 'የሱቅ ረዳት', 'Gargaaraa suuqii'),
+              : t(d, 'shopAssistant'),
         ),
         actions: [
           if (shop == null && !widget.owner)

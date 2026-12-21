@@ -22,245 +22,472 @@ Future<String?> pickPhoto(BuildContext context) async {
   }
 }
 
-class Studio extends StatelessWidget {
+class MyShops extends StatefulWidget {
   final Directory d;
-  const Studio(this.d, {super.key});
+  const MyShops(this.d, {super.key});
+
+  @override
+  State<MyShops> createState() => _MyShopsState();
+}
+
+enum _Visibility { all, visible, hidden, missingPin }
+
+class _MyShopsState extends State<MyShops> {
+  final search = TextEditingController();
+  var filter = _Visibility.all;
+  Directory get d => widget.d;
+
+  @override
+  void dispose() {
+    search.dispose();
+    super.dispose();
+  }
+
+  void reset() {
+    search.clear();
+    setState(() => filter = _Visibility.all);
+  }
+
+  Future<void> edit([Spot? shop]) async {
+    final result = await open<Spot>(context, Editor(d, spot: shop));
+    if (result != null && mounted) reset();
+  }
+
+  Widget shortcut(
+    String name,
+    IconData icon,
+    VoidCallback action, {
+    int count = 0,
+  }) => Expanded(
+    child: InkWell(
+      onTap: action,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 4),
+        child: Column(
+          children: [
+            Badge.count(
+              count: count,
+              isLabelVisible: count > 0,
+              backgroundColor: gold,
+              textColor: pine,
+              textStyle: strong.copyWith(fontSize: 11),
+              child: Icon(icon, color: paper, size: 23),
+            ),
+            const SizedBox(height: 7),
+            Text(
+              name,
+              textAlign: TextAlign.center,
+              style: strong.copyWith(color: paper, fontSize: 12),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final views = d.shops.fold(0, (n, s) => n + (d.views[s.id] ?? 0));
-    final saved = d.shops.where((s) => d.saved.contains(s.id)).length;
-    final ratings = d.inbox.map((r) => r.rating);
+    // Locally created shops have timestamp IDs. Show the newest above the examples.
+    final created = <Spot>[];
+    final examples = <Spot>[];
+    for (final shop in d.shops) {
+      (int.tryParse(shop.id) == null ? examples : created).add(shop);
+    }
+    final shops = [...created.reversed, ...examples];
+    final query = search.text.trim().toLowerCase();
+    final results = shops.where((s) {
+      final terms = [s.name, s.area, s.category];
+      if (query.isNotEmpty &&
+          !terms.any((v) => v.toLowerCase().contains(query))) {
+        return false;
+      }
+      return switch (filter) {
+        _Visibility.all => true,
+        _Visibility.visible => s.live,
+        _Visibility.hidden => !s.live,
+        _Visibility.missingPin => !s.hasPin,
+      };
+    }).toList();
+    final filters = {
+      _Visibility.all: t(d, 'allShops'),
+      _Visibility.visible: d.tr('Visible', 'የሚታዩ', 'Kan mul’atan'),
+      _Visibility.hidden: d.tr('Hidden', 'የተደበቁ', 'Kan dhokatan'),
+      _Visibility.missingPin: d.tr(
+        'Missing map pin',
+        'ካርታ ላይ ያልተለዩ',
+        'Bakka kaartaa hin qabne',
+      ),
+    };
+    final unanswered = d.inbox.where((r) => r.reply.isEmpty).length;
+    const divider = SizedBox(
+      height: 36,
+      child: VerticalDivider(width: 1, color: Colors.white24),
+    );
     return PageList([
-      space,
-      Text(
-        d.tr('Shop studio', 'የሱቅ አስተዳደር', 'Bulchiinsa suuqii'),
-        style: display(34),
+      const SizedBox(height: 8),
+      Row(
+        children: [
+          Expanded(
+            child: Text(
+              t(d, 'myShops'),
+              style: display(d.language == 2 ? 26 : 31),
+            ),
+          ),
+          gutter,
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: MediaQuery.sizeOf(context).width * .45,
+            ),
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(0, 44),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+              ),
+              onPressed: () => edit(),
+              icon: const Icon(Icons.add, size: 20),
+              label: Text(t(d, 'addShop')),
+            ),
+          ),
+        ],
       ),
       space,
-      Container(
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          color: pine,
-          borderRadius: BorderRadius.circular(24),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+      Material(
+        color: pine,
+        borderRadius: BorderRadius.circular(20),
+        clipBehavior: Clip.antiAlias,
+        child: Row(
           children: [
-            Text('ON THIS DEVICE', style: label.copyWith(color: gold)),
-            space,
-            Row(
-              children: [
-                for (final entry in {
-                  'Views': '$views',
-                  'Saved': '$saved',
-                  'Avg rating': ratings.isEmpty
-                      ? '—'
-                      : (ratings.reduce((a, b) => a + b) / ratings.length)
-                            .toStringAsFixed(1),
-                }.entries)
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          entry.value,
-                          style: display(30).copyWith(color: paper),
-                        ),
-                        Text(
-                          entry.key,
-                          style: strong.copyWith(color: paper, fontSize: 12),
-                        ),
-                      ],
+            shortcut(
+              t(d, 'reviews'),
+              Icons.forum_outlined,
+              () => open(context, Inbox(d)),
+              count: unanswered,
+            ),
+            divider,
+            shortcut(
+              t(d, 'activity'),
+              Icons.bar_chart_rounded,
+              () => open(context, ShopActivity(d)),
+            ),
+            divider,
+            shortcut(
+              t(d, 'shopAssistant'),
+              Icons.auto_awesome_outlined,
+              () => open(context, ShopAssistant(d, owner: true)),
+            ),
+          ],
+        ),
+      ),
+      space,
+      if (shops.isEmpty)
+        Panel(
+          Column(
+            children: [
+              const Icon(Icons.storefront_outlined, size: 42, color: gold),
+              space,
+              Text(
+                d.tr(
+                  'Add your first shop to get started.',
+                  'ለመጀመር የመጀመሪያ ሱቅዎን ያክሉ።',
+                  'Jalqabuuf suuqii keessan isa jalqabaa dabalaa.',
+                ),
+                style: strong,
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+        )
+      else ...[
+        TextField(
+          controller: search,
+          onChanged: (_) => setState(() {}),
+          textInputAction: TextInputAction.search,
+          decoration: InputDecoration(
+            hintText: d.tr(
+              'Search by name or area',
+              'በስም ወይም በአካባቢ ይፈልጉ',
+              'Maqaa ykn naannoodhaan barbaadi',
+            ),
+            hintStyle: TextStyle(
+              fontVariations: const [FontVariation('wght', 500)],
+              color: scheme.onSurfaceVariant,
+              fontSize: 14,
+            ),
+            prefixIcon: const Icon(Icons.search),
+            suffixIcon: search.text.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: d.tr(
+                      'Clear search',
+                      'ፍለጋውን አጽዳ',
+                      'Barbaacha haqi',
                     ),
+                    icon: const Icon(Icons.close),
+                    onPressed: () => setState(search.clear),
+                  ),
+          ),
+        ),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                '${filters[filter]} (${results.length})',
+                style: strong.copyWith(fontSize: 15),
+              ),
+            ),
+            PopupMenuButton<_Visibility>(
+              tooltip: d.tr('Filter shops', 'ሱቆችን አጣራ', 'Suuqota calali'),
+              initialValue: filter,
+              icon: Icon(Icons.tune_rounded, color: scheme.primary),
+              onSelected: (value) => setState(() => filter = value),
+              itemBuilder: (_) => [
+                for (final entry in filters.entries)
+                  CheckedPopupMenuItem(
+                    value: entry.key,
+                    checked: filter == entry.key,
+                    child: Text(entry.value),
                   ),
               ],
             ),
           ],
         ),
-      ),
-      space,
-      Panel(
-        Column(
-          children: [
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.auto_awesome_rounded),
-              title: Text(
-                d.tr('Shop assistant', 'የሱቅ ረዳት', 'Gargaaraa suuqii'),
-                style: strong,
-              ),
-              subtitle: const Text('Listing tips, views and reviews'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => open(context, ShopAssistant(d, owner: true)),
-            ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.dashboard_outlined),
-              title: const Text('Dashboard', style: strong),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => open(context, Dashboard(d)),
-            ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.storefront_outlined),
-              title: const Text('Shop management', style: strong),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => open(context, ManageShops(d)),
-            ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.rate_review_outlined),
-              title: const Text('Review management', style: strong),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => open(context, ReviewsAdmin(d)),
-            ),
-          ],
-        ),
-      ),
-      Panel(
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.forum_outlined),
-          title: const Text('Review inbox', style: strong),
-          subtitle: Text(
-            '${d.inbox.where((r) => r.reply.isEmpty).length} awaiting a reply',
-          ),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => open(context, Inbox(d)),
-        ),
-      ),
-      Row(
-        children: [
-          Expanded(child: Text('Your shops', style: display(23))),
-          TextButton.icon(
-            onPressed: () => open(context, Editor(d)),
-            icon: const Icon(Icons.add),
-            label: const Text('Add shop'),
-          ),
-        ],
-      ),
-      space,
-      for (final s in d.shops)
-        Panel(
-          Column(
-            children: [
-              Row(
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(14),
-                    child: SizedBox.square(dimension: 60, child: SpotImage(s)),
+        if (results.isEmpty)
+          Panel(
+            Column(
+              children: [
+                Text(
+                  d.tr(
+                    'No matching shops',
+                    'የሚዛመድ ሱቅ የለም',
+                    'Suuqiin walsimu hin jiru',
                   ),
-                  gutter,
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(s.name, style: strong),
-                        const SizedBox(height: 4),
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: (s.live ? scheme.primary : gold)
-                                    .withValues(alpha: .2),
-                                borderRadius: BorderRadius.circular(20),
-                              ),
-                              child: Text(
-                                s.live ? 'Live' : 'Pending',
-                                style: strong.copyWith(
-                                  fontSize: 11,
-                                  color: s.live
-                                      ? scheme.primary
-                                      : const Color(0xff9a6b00),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                s.area,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontSize: 12),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
+                  style: strong,
+                ),
+                TextButton(
+                  onPressed: reset,
+                  child: Text(
+                    d.tr(
+                      'Show all shops',
+                      'ሁሉንም ሱቆች አሳይ',
+                      'Suuqota hunda agarsiisi',
                     ),
                   ),
-                  IconButton(
-                    tooltip: 'Edit ${s.name}',
-                    onPressed: () => open(context, Editor(d, spot: s)),
-                    icon: const Icon(Icons.edit_outlined),
-                  ),
-                ],
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(
-                  s.live ? 'Visible in Explore' : 'Hidden',
-                  style: const TextStyle(fontSize: 14),
                 ),
-                value: s.live,
-                onChanged: (v) {
-                  s.live = v;
-                  d.persist();
-                },
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
+        for (final shop in results)
+          _ShopCard(d, shop, onEdit: () => edit(shop), key: ValueKey(shop.id)),
+      ],
     ]);
   }
 }
 
-class Inbox extends StatefulWidget {
+class _ShopCard extends StatelessWidget {
   final Directory d;
-  const Inbox(this.d, {super.key});
-  @override
-  State<Inbox> createState() => _InboxState();
-}
+  final Spot shop;
+  final VoidCallback onEdit;
+  const _ShopCard(this.d, this.shop, {required this.onEdit, super.key});
 
-class _InboxState extends State<Inbox> {
-  String filter = 'All';
+  Future<void> delete(BuildContext context) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(d.tr('Delete shop?', 'ሱቁ ይሰረዝ?', 'Suuqii haquu?')),
+        content: Text(
+          d.tr(
+            'Remove ${shop.name} and all its reviews from this device? This cannot be undone.',
+            '${shop.name} እና ሁሉም አስተያየቶቹ ከዚህ መሣሪያ ይሰረዙ? መልሶ ማግኘት አይቻልም።',
+            '${shop.name} fi yaadawwan isaa hunda meeshaa kana irraa haquu? Deebisuu hin dandeessan.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(t(d, 'cancel')),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(ctx).colorScheme.error,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(d.tr('Delete', 'ሰርዝ', 'Haqi')),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) d.deleteShop(shop);
+  }
+
+  Future<void> setPin(BuildContext context) async {
+    final center = shop.pin ?? MapPoint.cityCenter;
+    final point = await open<MapPoint>(
+      context,
+      MapPickerPage(
+        title: t(d, 'shopLocation'),
+        latitude: center.latitude,
+        longitude: center.longitude,
+      ),
+    );
+    if (point != null) d.setShopPin(shop, point);
+  }
+
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: widget.d,
-    builder: (context, _) {
-      final reviews = widget.d.inbox.where(
-        (r) => switch (filter) {
-          'Positive' => r.rating >= 4,
-          'Critical' => r.rating < 4,
-          'Unanswered' => r.reply.isEmpty,
-          _ => true,
-        },
-      );
-      return Scaffold(
-        appBar: AppBar(title: const Text('Review inbox')),
-        body: PageList([
-          Wrap(
-            spacing: 6,
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final actions = [
+      (
+        Icons.visibility_outlined,
+        d.tr('Preview listing', 'የሱቁን ገጽ ይመልከቱ', 'Fuula suuqii ilaali'),
+        () => open(context, Details(d, shop)),
+      ),
+      (
+        Icons.forum_outlined,
+        t(d, 'reviews'),
+        () => open(context, Inbox(d, shop: shop)),
+      ),
+      (
+        Icons.pin_drop_outlined,
+        shop.hasPin
+            ? d.tr(
+                'Move map pin',
+                'የካርታ ምልክት አንቀሳቅስ',
+                'Mallattoo kaartaa sochoosi',
+              )
+            : d.tr('Add map pin', 'የካርታ ምልክት ጨምር', 'Mallattoo kaartaa dabali'),
+        () => setPin(context),
+      ),
+      (
+        Icons.auto_awesome_outlined,
+        t(d, 'shopAssistant'),
+        () => open(context, ShopAssistant(d, owner: true, spot: shop)),
+      ),
+      (
+        Icons.delete_outline,
+        d.tr('Delete shop', 'ሱቅ ሰርዝ', 'Suuqii haqi'),
+        () => delete(context),
+      ),
+    ];
+    void toggle(bool value) {
+      shop.live = value;
+      d.persist();
+    }
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 14, 6, 4),
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        border: Border.all(color: scheme.outlineVariant.withValues(alpha: .5)),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        children: [
+          Row(
             children: [
-              for (final f in ['All', 'Unanswered', 'Positive', 'Critical'])
-                ChoiceChip(
-                  label: Text(f),
-                  selected: filter == f,
-                  onSelected: (_) => setState(() => filter = f),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(13),
+                child: SizedBox.square(dimension: 60, child: SpotImage(shop)),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(shop.name, style: strong.copyWith(fontSize: 16)),
+                    const SizedBox(height: 4),
+                    Text(
+                      shop.area,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: scheme.onSurfaceVariant,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
                 ),
+              ),
+              PopupMenuButton<VoidCallback>(
+                tooltip: d.tr(
+                  'Manage ${shop.name}',
+                  '${shop.name} ያስተዳድሩ',
+                  '${shop.name} bulchi',
+                ),
+                icon: const Icon(Icons.more_horiz),
+                onSelected: (action) => action(),
+                itemBuilder: (_) => [
+                  for (final (icon, title, action) in actions)
+                    PopupMenuItem(
+                      value: action,
+                      child: Row(
+                        children: [
+                          Icon(
+                            icon,
+                            size: 20,
+                            color: icon == Icons.delete_outline
+                                ? scheme.error
+                                : scheme.primary,
+                          ),
+                          gutter,
+                          Flexible(child: Text(title)),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
             ],
           ),
-          space,
-          if (reviews.isEmpty) const Text('No matching reviews.'),
-          for (final r in reviews) ReviewCard(widget.d, r, owner: true),
-        ]),
-      );
-    },
-  );
+          const SizedBox(height: 10),
+          Divider(
+            height: 1,
+            endIndent: 8,
+            color: scheme.outlineVariant.withValues(alpha: .5),
+          ),
+          Row(
+            children: [
+              Expanded(
+                child: MergeSemantics(
+                  child: InkWell(
+                    onTap: () => toggle(!shop.live),
+                    child: Row(
+                      children: [
+                        Switch(value: shop.live, onChanged: toggle),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            shop.live
+                                ? d.tr(
+                                    'Visible in Explore',
+                                    'በፍለጋ ላይ ይታያል',
+                                    'Sakatta’i keessatti mul’ata',
+                                  )
+                                : d.tr('Hidden', 'የተደበቀ', 'Dhokateera'),
+                            style: strong.copyWith(
+                              fontSize: 12,
+                              color: shop.live
+                                  ? scheme.primary
+                                  : scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              TextButton.icon(
+                onPressed: onEdit,
+                icon: const Icon(Icons.edit_outlined, size: 17),
+                label: Text(d.tr('Edit', 'አርትዕ', 'Gulaali'), style: strong),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class Editor extends StatefulWidget {
@@ -334,6 +561,7 @@ class _EditorState extends State<Editor> {
   Widget field(
     String name,
     String? initial, {
+    required String caption,
     bool optional = false,
     int lines = 1,
     String? prefix,
@@ -347,13 +575,19 @@ class _EditorState extends State<Editor> {
         name,
         () => TextEditingController(text: initial),
       ),
-      decoration: InputDecoration(labelText: name, prefixText: prefix),
+      decoration: InputDecoration(labelText: caption, prefixText: prefix),
       maxLines: lines,
       keyboardType: keyboard,
       validator: (s) {
         final text = s?.trim() ?? '';
         if (text.isEmpty) {
-          return optional ? null : 'Enter ${name.toLowerCase()}';
+          return optional
+              ? null
+              : widget.d.tr(
+                  'Enter ${name.toLowerCase()}',
+                  'ይህን መስክ ይሙሉ',
+                  'Dirree kana guutaa',
+                );
         }
         if (pattern != null && !pattern.hasMatch(text)) return error;
         return null;
@@ -362,7 +596,12 @@ class _EditorState extends State<Editor> {
   );
 
   void submit() {
-    if (!form.currentState!.validate()) return;
+    FocusScope.of(context).unfocus();
+    final errors = form.currentState!.validateGranularly();
+    if (errors.isNotEmpty) {
+      Scrollable.ensureVisible(errors.first.context, alignment: .25);
+      return;
+    }
     final values = fields.map(
       (key, controller) => MapEntry(key, controller.text.trim()),
     );
@@ -407,156 +646,289 @@ class _EditorState extends State<Editor> {
     }
     d.persist();
     Navigator.pop(context, s);
-    message(context, 'Shop saved on this device');
+    message(
+      context,
+      d.tr(
+        'Shop saved on this device',
+        'ሱቁ በዚህ መሣሪያ ላይ ተቀምጧል',
+        'Suuqiin meeshaa kana irratti kuufameera',
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final d = widget.d;
+    final openDays = hours.where((s) => s != 'Closed').length;
+    Widget heading(String text) => Padding(
+      padding: const EdgeInsets.only(top: 6, bottom: 14),
+      child: Text(text, style: display(21)),
+    );
     return Scaffold(
-      appBar: AppBar(title: Text(old == null ? 'Add shop' : 'Edit shop')),
+      appBar: AppBar(
+        title: Text(
+          old == null
+              ? t(d, 'addShop')
+              : d.tr('Edit shop', 'የሱቅ መረጃ አርትዕ', 'Suuqii gulaali'),
+          style: strong,
+        ),
+      ),
       body: Form(
         key: form,
-        child: PageList([
-          if (widget.proposal != null) ...[
-            const Panel(
-              Text(
-                'Review the AI draft. Check the details, map pin and hours before saving.',
-              ),
-            ),
-          ] else if (old == null) ...[
-            DraftButton(widget.d, draftListing),
-            space,
-          ],
-          if (photo.isNotEmpty)
-            ClipRRect(
-              borderRadius: BorderRadius.circular(18),
-              child: Image.memory(
-                base64Decode(photo),
-                height: 160,
-                fit: BoxFit.cover,
-              ),
-            ),
-          OutlinedButton.icon(
-            onPressed: pick,
-            icon: const Icon(Icons.add_a_photo_outlined),
-            label: Text(photo.isEmpty ? 'Add photo' : 'Change photo'),
-          ),
-          space,
-          field('Shop name', draft.name.isEmpty ? old?.name : draft.name),
-          DropdownButtonFormField<String>(
-            key: ValueKey(category),
-            initialValue: category,
-            decoration: const InputDecoration(labelText: 'Category'),
-            items: [
-              for (final c in categories)
-                DropdownMenuItem(value: c, child: Text(c)),
-            ],
-            onChanged: (s) => setState(() {
-              categoryChosen = true;
-              category = s!;
-            }),
-          ),
-          space,
-          field(
-            'Description',
-            draft.description.isEmpty ? old?.about : draft.description,
-            lines: 3,
-          ),
-          field(
-            'Address or landmark',
-            draft.area.isEmpty ? old?.area : draft.area,
-          ),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.location_on_outlined),
-            title: const Text('Shop location', style: strong),
-            subtitle: Text(shopPin?.label ?? 'Choose a shop pin'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () async {
-              final picked = await open<MapPoint>(
-                context,
-                MapPickerPage(
-                  latitude: mapCenter.latitude,
-                  longitude: mapCenter.longitude,
-                ),
-              );
-              if (picked != null && mounted) {
-                setState(() => shopPin = picked);
-              }
-            },
-          ),
-          space,
-          field(
-            'Phone',
-            draft.phone.isEmpty ? old?.phone : draft.phone,
-            optional: old != null && old!.phone.isEmpty,
-            prefix: '+251 ',
-            keyboard: TextInputType.phone,
-            pattern: RegExp(r'^[79]\d{8}$'),
-            error: 'Use 9 digits starting with 7 or 9',
-          ),
-          field(
-            'Telegram (optional)',
-            old?.telegram,
-            optional: true,
-            prefix: 't.me/',
-            pattern: RegExp(r'^[a-zA-Z0-9_]+$'),
-            error: 'Enter the username only',
-          ),
-          field(
-            'WhatsApp (optional)',
-            old?.whatsapp,
-            optional: true,
-            prefix: 'wa.me/',
-            keyboard: TextInputType.phone,
-            pattern: RegExp(r'^\d{9,15}$'),
-            error: 'Include the country code, digits only',
-          ),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.schedule),
-            title: const Text('Business hours'),
-            subtitle: Text(
-              '${hours.where((s) => s != 'Closed').length} days open',
-            ),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () async {
-              final result = await open<List<String>>(context, Hours(hours));
-              if (result != null && mounted) setState(() => hours = result);
-            },
-          ),
-          const SizedBox(height: 8),
-          Text('Accepted payments', style: strong.copyWith(fontSize: 13)),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              for (final p in paymentOptions)
-                FilterChip(
-                  shape: const StadiumBorder(),
-                  side: BorderSide.none,
-                  showCheckmark: false,
-                  selectedColor: scheme.primary,
-                  labelStyle: strong.copyWith(
-                    fontSize: 12,
-                    color: payments.contains(p)
-                        ? scheme.onPrimary
-                        : scheme.onSurface,
+        child: Column(
+          children: [
+            Expanded(
+              child: PageList([
+                if (widget.proposal != null) ...[
+                  const Panel(
+                    Text(
+                      'Review the AI draft. Check the details, map pin and hours before saving.',
+                    ),
                   ),
-                  label: Text(p),
-                  selected: payments.contains(p),
-                  onSelected: (v) => setState(() {
-                    paymentsChosen = true;
-                    v ? payments.add(p) : payments.remove(p);
+                ] else if (old == null) ...[
+                  DraftButton(widget.d, draftListing),
+                  space,
+                ],
+                heading(d.tr('Shop details', 'የሱቅ መረጃ', 'Odeeffannoo suuqii')),
+                if (photo.isNotEmpty)
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(18),
+                    child: Image.memory(
+                      base64Decode(photo),
+                      height: 160,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                OutlinedButton.icon(
+                  onPressed: pick,
+                  icon: const Icon(Icons.add_a_photo_outlined),
+                  label: Text(
+                    photo.isEmpty
+                        ? d.tr('Add photo', 'ፎቶ ጨምር', 'Suuraa dabali')
+                        : d.tr('Change photo', 'ፎቶ ቀይር', 'Suuraa jijjiiri'),
+                  ),
+                ),
+                space,
+                field(
+                  'Shop name',
+                  draft.name.isEmpty ? old?.name : draft.name,
+                  caption: d.tr('Shop name', 'የሱቁ ስም', 'Maqaa suuqii'),
+                ),
+                DropdownButtonFormField<String>(
+                  key: ValueKey(category),
+                  initialValue: category,
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: d.tr('Category', 'ዘርፍ', 'Ramaddii'),
+                  ),
+                  items: [
+                    for (final c in categories)
+                      DropdownMenuItem(
+                        value: c,
+                        child: Text(switch (c) {
+                          'Coffee' => d.tr(c, 'ቡና', 'Buna'),
+                          'Culture' => d.tr(c, 'ባህል', 'Aadaa'),
+                          'Nature' => d.tr(c, 'ተፈጥሮ', 'Uumama'),
+                          'Dining' => d.tr(c, 'ምግብ ቤት', 'Mana nyaataa'),
+                          'Shopping' => d.tr(c, 'ግብይት', 'Bittaa'),
+                          'Hotel' => d.tr(c, 'ሆቴል', 'Hoteela'),
+                          'Pharmacy' => d.tr(c, 'ፋርማሲ', 'Mana qorichaa'),
+                          'Hardware' => d.tr(
+                            c,
+                            'የግንባታ ዕቃዎች',
+                            'Meeshaalee ijaarsaa',
+                          ),
+                          _ => c,
+                        }),
+                      ),
+                  ],
+                  onChanged: (s) => setState(() {
+                    categoryChosen = true;
+                    category = s!;
                   }),
                 ),
-            ],
-          ),
-          space,
-          FilledButton(onPressed: submit, child: const Text('Save shop')),
-        ]),
+                space,
+                field(
+                  'Description',
+                  draft.description.isEmpty ? old?.about : draft.description,
+                  caption: t(d, 'descriptionLabel'),
+                  lines: 3,
+                ),
+                heading(d.tr('Location', 'አካባቢ', 'Bakka')),
+                field(
+                  'Address or landmark',
+                  draft.area.isEmpty ? old?.area : draft.area,
+                  caption: d.tr(
+                    'Address or landmark',
+                    'አድራሻ ወይም መለያ ቦታ',
+                    'Teessoo ykn mallattoo bakka',
+                  ),
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.location_on_outlined),
+                  title: Text(t(d, 'shopLocation'), style: strong),
+                  subtitle: Text(
+                    shopPin?.label ??
+                        d.tr(
+                          'Choose a shop pin',
+                          'በካርታ ላይ ቦታ ይምረጡ',
+                          'Kaartaa irratti bakka filadhaa',
+                        ),
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () async {
+                    final picked = await open<MapPoint>(
+                      context,
+                      MapPickerPage(
+                        title: t(d, 'shopLocation'),
+                        latitude: mapCenter.latitude,
+                        longitude: mapCenter.longitude,
+                      ),
+                    );
+                    if (picked != null && mounted) {
+                      setState(() => shopPin = picked);
+                    }
+                  },
+                ),
+                space,
+                heading(
+                  d.tr('Contact details', 'የመገኛ መረጃ', 'Odeeffannoo quunnamtii'),
+                ),
+                field(
+                  'Phone',
+                  draft.phone.isEmpty ? old?.phone : draft.phone,
+                  caption: d.tr('Phone', 'ስልክ', 'Bilbila'),
+                  optional: old != null && old!.phone.isEmpty,
+                  prefix: '+251 ',
+                  keyboard: TextInputType.phone,
+                  pattern: RegExp(r'^[79]\d{8}$'),
+                  error: d.tr(
+                    'Use 9 digits starting with 7 or 9',
+                    'በ7 ወይም በ9 የሚጀምሩ 9 አሃዞችን ያስገቡ',
+                    'Lakkoofsa dijiitii 9 kan 7 ykn 9n jalqabu galchaa',
+                  ),
+                ),
+                field(
+                  'Telegram (optional)',
+                  old?.telegram,
+                  caption: d.tr(
+                    'Telegram (optional)',
+                    'Telegram (አማራጭ)',
+                    'Telegram (dirqama miti)',
+                  ),
+                  optional: true,
+                  prefix: 't.me/',
+                  pattern: RegExp(r'^[a-zA-Z0-9_]+$'),
+                  error: d.tr(
+                    'Enter the username only',
+                    'የተጠቃሚ ስም ብቻ ያስገቡ',
+                    'Maqaa fayyadamaa qofa galchaa',
+                  ),
+                ),
+                field(
+                  'WhatsApp (optional)',
+                  old?.whatsapp,
+                  caption: d.tr(
+                    'WhatsApp (optional)',
+                    'WhatsApp (አማራጭ)',
+                    'WhatsApp (dirqama miti)',
+                  ),
+                  optional: true,
+                  prefix: 'wa.me/',
+                  keyboard: TextInputType.phone,
+                  pattern: RegExp(r'^\d{9,15}$'),
+                  error: d.tr(
+                    'Include the country code, digits only',
+                    'የአገር ኮድ ጨምረው ቁጥር ብቻ ያስገቡ',
+                    'Koodii biyyaa dabalatee lakkoofsa qofa galchaa',
+                  ),
+                ),
+                heading(
+                  d.tr(
+                    'Hours and payments',
+                    'የሥራ ሰዓትና ክፍያ',
+                    'Sa’aatii fi kaffaltii',
+                  ),
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.schedule),
+                  title: Text(t(d, 'businessHours'), style: strong),
+                  subtitle: Text(
+                    d.tr(
+                      '$openDays days open',
+                      'በሳምንት $openDays ቀን ክፍት',
+                      'Torbanitti guyyaa $openDays banaa',
+                    ),
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () async {
+                    final result = await open<List<String>>(
+                      context,
+                      Hours(d, hours),
+                    );
+                    if (result != null && mounted) {
+                      setState(() => hours = result);
+                    }
+                  },
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  d.tr(
+                    'Accepted payments',
+                    'የሚቀበሏቸው ክፍያዎች',
+                    'Kaffaltii fudhatamu',
+                  ),
+                  style: strong.copyWith(fontSize: 13),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    for (final p in paymentOptions)
+                      FilterChip(
+                        shape: const StadiumBorder(),
+                        side: BorderSide.none,
+                        showCheckmark: false,
+                        selectedColor: scheme.primary,
+                        labelStyle: strong.copyWith(
+                          fontSize: 12,
+                          color: payments.contains(p)
+                              ? scheme.onPrimary
+                              : scheme.onSurface,
+                        ),
+                        label: Text(
+                          p == 'Cash'
+                              ? d.tr(p, 'ጥሬ ገንዘብ', 'Maallaqa callaa')
+                              : p,
+                        ),
+                        selected: payments.contains(p),
+                        onSelected: (v) => setState(() {
+                          paymentsChosen = true;
+                          v ? payments.add(p) : payments.remove(p);
+                        }),
+                      ),
+                  ],
+                ),
+              ]),
+            ),
+            SafeArea(
+              top: false,
+              child: Container(
+                width: double.infinity,
+                constraints: const BoxConstraints(maxWidth: 680),
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                child: FilledButton(
+                  onPressed: submit,
+                  child: Text(d.tr('Save shop', 'ሱቁን አስቀምጥ', 'Suuqii kuusi')),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -564,7 +936,8 @@ class _EditorState extends State<Editor> {
 
 class Hours extends StatefulWidget {
   final List<String> hours;
-  const Hours(this.hours, {super.key});
+  final Directory d;
+  const Hours(this.d, this.hours, {super.key});
   @override
   State<Hours> createState() => _HoursState();
 }
@@ -591,11 +964,11 @@ class _HoursState extends State<Hours> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('Business hours'),
+      title: Text(t(widget.d, 'businessHours')),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, times),
-          child: const Text('Save'),
+          child: Text(t(widget.d, 'save')),
         ),
       ],
     ),
@@ -606,7 +979,7 @@ class _HoursState extends State<Hours> {
             children: [
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: Text(days[day], style: strong),
+                title: Text(dayLabels[day][widget.d.language], style: strong),
                 value: times[day] != 'Closed',
                 onChanged: (v) =>
                     setState(() => times[day] = v ? '08:00–20:00' : 'Closed'),
@@ -619,7 +992,7 @@ class _HoursState extends State<Hours> {
                         child: TextButton(
                           onPressed: () => change(day, i),
                           child: Text(
-                            '${i == 0 ? 'Open' : 'Close'}  ${times[day].split('–')[i]}',
+                            '${i == 0 ? widget.d.tr('Open', 'መክፈቻ', 'Bana') : widget.d.tr('Close', 'መዝጊያ', 'Cufa')}  ${times[day].split('–')[i]}',
                           ),
                         ),
                       ),

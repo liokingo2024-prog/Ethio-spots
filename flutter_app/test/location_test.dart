@@ -121,7 +121,7 @@ void main() {
   );
 
   testWidgets(
-    'My location in Studio saves a new shop and renders its pin after reload',
+    'My location in My shops saves a new shop and renders its pin after reload',
     (t) async {
       await t.pumpWidget(
         MaterialApp(

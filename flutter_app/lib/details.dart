@@ -821,7 +821,13 @@ class _ReviewTile extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
-          Text(r.note, style: const TextStyle(height: 1.5)),
+          Text(
+            r.note,
+            style: const TextStyle(
+              height: 1.5,
+              fontVariations: [FontVariation('wght', 500)],
+            ),
+          ),
           if (r.photo.isNotEmpty) ...[
             const SizedBox(height: 10),
             ClipRRect(
@@ -914,7 +920,13 @@ class ReviewCard extends StatelessWidget {
               ),
             ),
           const SizedBox(height: 8),
-          Text(r.note, style: const TextStyle(height: 1.5)),
+          Text(
+            r.note,
+            style: const TextStyle(
+              height: 1.5,
+              fontVariations: [FontVariation('wght', 500)],
+            ),
+          ),
           if (r.photo.isNotEmpty) ...[
             const SizedBox(height: 10),
             ClipRRect(
@@ -929,7 +941,10 @@ class ReviewCard extends StatelessWidget {
           ],
           if (r.reply.isNotEmpty) ...[
             space,
-            const Text('Owner reply', style: strong),
+            Text(
+              d.tr('Owner reply', 'የባለቤቱ መልስ', 'Deebii abbaa suuqii'),
+              style: strong,
+            ),
             Text(r.reply),
           ],
           if (owner)
@@ -937,8 +952,13 @@ class ReviewCard extends StatelessWidget {
               onPressed: () async {
                 final text = await ask(
                   context,
-                  'Reply to ${r.author}',
-                  'Your reply',
+                  d,
+                  d.tr(
+                    'Reply to ${r.author}',
+                    'ለ${r.author} መልስ ይስጡ',
+                    '${r.author}f deebisi',
+                  ),
+                  d.tr('Your reply', 'መልስዎ', 'Deebii keessan'),
                   initial: r.reply,
                 );
                 if (text != null) {
@@ -946,7 +966,12 @@ class ReviewCard extends StatelessWidget {
                   d.persist();
                 }
               },
-              child: Text(r.reply.isEmpty ? 'Reply' : 'Edit reply'),
+              child: Text(
+                r.reply.isEmpty
+                    ? d.tr('Reply', 'መልስ ስጥ', 'Deebisi')
+                    : d.tr('Edit reply', 'መልስ አርትዕ', 'Deebii gulaali'),
+                style: strong,
+              ),
             )
           else
             TextButton.icon(

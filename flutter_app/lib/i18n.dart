@@ -3,6 +3,16 @@ part of 'main.dart';
 // Port of the Kotlin LanguageManager AppStrings: every onboarding string in
 // English, Amharic and Afaan Oromoo, selected by Directory.language.
 const appStrings = <String, List<String>>{
+  'shopLocation': ['Shop location', 'የሱቁ መገኛ', 'Bakka suuqii'],
+  'businessHours': ['Business hours', 'የሥራ ሰዓት', 'Sa’aatii hojii'],
+  'myShops': ['My shops', 'ሱቆቼ', 'Suuqota koo'],
+  'allShops': ['All shops', 'ሁሉም ሱቆች', 'Suuqota hunda'],
+  'addShop': ['Add shop', 'ሱቅ ጨምር', 'Suuqii dabali'],
+  'shopAssistant': ['Shop assistant', 'የሱቅ ረዳት', 'Gargaaraa suuqii'],
+  'reviews': ['Reviews', 'አስተያየቶች', 'Yaadawwan'],
+  'activity': ['Activity', 'እንቅስቃሴ', 'Sochii'],
+  'cancel': ['Cancel', 'ተው', 'Dhiisi'],
+  'save': ['Save', 'አስቀምጥ', 'Kuusi'],
   'welcomeTitle': [
     "Ethiopian Business Directory",
     "የኢትዮጵያ የንግድ ማውጫ",

@@ -230,7 +230,7 @@ class _ShellState extends State<Shell> {
             children: [
               Discover(d),
               Collection(d, () => select(0)),
-              Studio(d),
+              MyShops(d),
               Settings(d),
             ],
           ),
@@ -257,7 +257,7 @@ class _ShellState extends State<Shell> {
             NavigationDestination(
               icon: const Icon(Icons.storefront_outlined),
               selectedIcon: const Icon(Icons.store_rounded),
-              label: d.tr('Studio', 'ሱቆች', 'Suuqota'),
+              label: t(d, 'myShops'),
             ),
             NavigationDestination(
               icon: const Icon(Icons.person_outline),
@@ -310,6 +310,7 @@ class Settings extends StatelessWidget {
             onPressed: () async {
               final name = await ask(
                 context,
+                d,
                 'Local profile',
                 'Display name',
                 initial: d.profile,
@@ -341,7 +342,9 @@ class Settings extends StatelessWidget {
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.auto_awesome_rounded),
             title: Text(aiSettingsTitle(d), style: strong),
-            subtitle: Text(d.connection?.label ?? 'Connect an API for chat and drafts'),
+            subtitle: Text(
+              d.connection?.label ?? 'Connect an API for chat and drafts',
+            ),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => open(context, AiSettings(d)),
           ),
@@ -384,6 +387,7 @@ class Settings extends StatelessWidget {
 
 Future<String?> ask(
   BuildContext context,
+  Directory d,
   String title,
   String hint, {
   String initial = '',
@@ -402,13 +406,13 @@ Future<String?> ask(
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(ctx),
-          child: const Text('Cancel'),
+          child: Text(t(d, 'cancel')),
         ),
         FilledButton(
           onPressed: () {
             if (value.trim().isNotEmpty) Navigator.pop(ctx, value.trim());
           },
-          child: const Text('Save'),
+          child: Text(t(d, 'save')),
         ),
       ],
     ),

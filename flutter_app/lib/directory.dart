@@ -568,6 +568,14 @@ class Directory extends ChangeNotifier {
         (clean.startsWith('9') || clean.startsWith('7'));
   }
 
+  void deleteShop(Spot shop) {
+    if (!shop.owned || !spots.remove(shop)) return;
+    reviews.removeWhere((review) => review.spot == shop.id);
+    views.remove(shop.id);
+    saved.remove(shop.id);
+    persist();
+  }
+
   void setShopPin(Spot shop, MapPoint pin) {
     if (!shop.owned || !spots.contains(shop)) return;
     shop._pin = pin;
