@@ -68,6 +68,20 @@ Map<String, Object> _tool(
   },
 };
 
+class _PinRequired extends AiError {
+  const _PinRequired(super.message);
+}
+
+/// Only keep local outcome metadata. Never copy provider arguments, shop
+/// records or review text into the activity log.
+class ToolActivity {
+  final String name;
+  final int? count;
+  final bool failed, needsPin;
+
+  const ToolActivity._(this.name, this.count, this.failed, this.needsPin);
+}
+
 /// A fresh capability set per question. The model can propose changes but
 /// never obtains a write operation, a launchable URI or the user's pin.
 class _ShopTools implements AiTools {
@@ -78,6 +92,7 @@ class _ShopTools implements AiTools {
     this.question,
     this.origin,
     this.now,
+    this.onActivity,
   ) : selectedReviews = selected == null
           ? []
           : assistant.d.forSpot(selected).toList();
@@ -89,6 +104,8 @@ class _ShopTools implements AiTools {
   final String question;
   final MapPoint? origin;
   final DateTime now;
+  final void Function(ToolActivity)? onActivity;
+  final activity = <ToolActivity>[];
   final found = <Spot>{};
   final directions = <Spot>{};
   final distances = <String, double>{};
@@ -193,14 +210,32 @@ class _ShopTools implements AiTools {
       return {'error': 'Tool unavailable in this conversation.'};
     }
     final fields = (spec['parameters'] as Map)['properties'] as Map;
-    if (args.keys.any((key) => !fields.containsKey(key))) {
-      return {'error': 'Unexpected argument.'};
-    }
+    Map<String, Object> result;
+    var pinRequired = false;
     try {
-      return _run(name, args);
+      if (args.keys.any((key) => !fields.containsKey(key))) {
+        throw const AiError('Unexpected argument.');
+      }
+      result = _run(name, args);
     } on AiError catch (e) {
-      return {'error': e.message};
+      if (e is _PinRequired) pinRequired = needsPin = true;
+      result = {'error': e.message};
     }
+    final count = switch (result) {
+      {'reviews': List reviews} => reviews.length,
+      {'total': int total} => total,
+      {'shops': List shops} => shops.length,
+      _ => null,
+    };
+    final step = ToolActivity._(
+      name,
+      count,
+      result.containsKey('error'),
+      pinRequired,
+    );
+    activity.add(step);
+    onActivity?.call(step);
+    return result;
   }
 
   Map<String, Object> _run(String name, Map<String, dynamic> args) {
@@ -221,8 +256,7 @@ class _ShopTools implements AiTools {
           if (args['nearShopId'] != null) {
             final anchor = _shop(args['nearShopId']);
             if (!anchor.hasPin) {
-              needsPin = true;
-              throw const AiError(
+              throw const _PinRequired(
                 'This place has no pin. Ask the user to choose a starting point.',
               );
             }
@@ -230,10 +264,9 @@ class _ShopTools implements AiTools {
             matches.remove(anchor);
           }
           if (start == null) {
-            needsPin = true;
-            return {
-              'error': 'Ask the user to choose a starting point on the map.',
-            };
+            throw const _PinRequired(
+              'Ask the user to choose a starting point on the map.',
+            );
           }
           needsPin = false;
           final radius = args['radiusKm'];

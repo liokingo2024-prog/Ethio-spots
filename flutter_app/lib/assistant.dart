@@ -25,7 +25,10 @@ class _ShopAssistantState extends State<ShopAssistant> {
   Directory get d => widget.d;
   late Spot? selected = widget.owner ? d.shops.firstOrNull : widget.spot;
   String? pending, error;
+  ChatTurn? replacing;
+  final activity = <ToolActivity>[];
   bool get busy => pending != null;
+  bool get adding => busy && replacing == null;
 
   @override
   void dispose() {
@@ -76,6 +79,8 @@ class _ShopAssistantState extends State<ShopAssistant> {
     final history = turns.take(index).toList();
     setState(() {
       pending = question;
+      replacing = replace;
+      activity.clear();
       error = null;
       failed = null;
       if (replace == null) input.clear();
@@ -88,6 +93,9 @@ class _ShopAssistantState extends State<ShopAssistant> {
         owner: widget.owner,
         origin: origin,
         history: history,
+        onActivity: (step) {
+          if (mounted) setState(() => activity.add(step));
+        },
       );
       if (mounted) {
         setState(() {
@@ -107,7 +115,13 @@ class _ShopAssistantState extends State<ShopAssistant> {
         if (replace == null) input.text = question;
       });
     } finally {
-      if (mounted) setState(() => pending = null);
+      if (mounted) {
+        setState(() {
+          pending = null;
+          replacing = null;
+          activity.clear();
+        });
+      }
     }
   }
 
@@ -412,23 +426,14 @@ class _ShopAssistantState extends State<ShopAssistant> {
         ),
         space,
         if (turn == null)
-          const Panel(
-            Row(
-              children: [
-                SizedBox.square(
-                  dimension: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-                gutter,
-                Text('Checking listings…'),
-              ],
-            ),
-          )
+          _ThinkingPanel(activity)
         else
           Panel(
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (turn.activity.isNotEmpty)
+                  _ToolHistory(turn.activity, key: ObjectKey(turn)),
                 SelectableText(
                   turn.answer,
                   style: const TextStyle(height: 1.5),
@@ -557,13 +562,19 @@ class _ShopAssistantState extends State<ShopAssistant> {
                             keyboardDismissBehavior:
                                 ScrollViewKeyboardDismissBehavior.onDrag,
                             padding: const EdgeInsets.symmetric(vertical: 14),
-                            itemCount: turns.length + (busy ? 1 : 0),
+                            itemCount: turns.length + (adding ? 1 : 0),
                             itemBuilder: (context, i) {
-                              if (busy && i == 0) {
+                              if (adding && i == 0) {
                                 return exchange(pending!, null);
                               }
                               final turn =
-                                  turns[turns.length - 1 - i + (busy ? 1 : 0)];
+                                  turns[turns.length -
+                                      1 -
+                                      i +
+                                      (adding ? 1 : 0)];
+                              if (turn == replacing) {
+                                return exchange(pending!, null);
+                              }
                               return exchange(turn.question, turn);
                             },
                           ),

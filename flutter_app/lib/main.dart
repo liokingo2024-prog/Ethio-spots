@@ -20,6 +20,7 @@ part 'onboarding.dart';
 part 'workspace.dart';
 part 'map.dart';
 part 'assistant.dart';
+part 'assistant_activity.dart';
 part 'ai_settings.dart';
 part 'draft_page.dart';
 

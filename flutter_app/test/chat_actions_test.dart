@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:ethio_spots/directory.dart';
 import 'package:ethio_spots/main.dart';
 import 'package:flutter/material.dart';
@@ -20,7 +21,7 @@ Future<void> submit(WidgetTester t, String text) async {
 
 Future<Directory> mount(
   WidgetTester t,
-  Payload Function(Payload) reply, {
+  FutureOr<Payload> Function(Payload) reply, {
   bool owner = false,
 }) async {
   t.view.physicalSize = const Size(360, 810);
@@ -44,6 +45,82 @@ Payload tool(String name, Payload args) => {
 };
 
 void main() {
+  testWidgets('thinking shows real tool results, then collapses the history', (
+    t,
+  ) async {
+    final first = Completer<Payload>();
+    final second = Completer<Payload>();
+    final last = Completer<Payload>();
+    await mount(t, (request) {
+      final results = request['toolResults'] as List?;
+      if (results == null) return first.future;
+      return results.length == 1 ? second.future : last.future;
+    });
+    await t.enterText(find.byType(TextField), 'Find coffee');
+    await t.tap(find.byTooltip('Send'));
+    await t.pump();
+    expect(find.text('Thinking'), findsOneWidget);
+    expect(find.text('Shop search'), findsNothing);
+    await t.pump(const Duration(seconds: 1));
+    expect(t.hasRunningAnimations, isTrue);
+    first.complete(tool('search_shops', {'query': 'coffee'}));
+    await t.pump();
+    expect(find.text('Preparing a reply'), findsOneWidget);
+    expect(find.text('Shop search'), findsOneWidget);
+    second.complete({
+      'toolCalls': [
+        {
+          'name': 'get_shop_reviews',
+          'arguments': {'shopId': 'tomoca'},
+        },
+        {'name': 'find_nearby_shops', 'arguments': <String, dynamic>{}},
+      ],
+    });
+    await t.pump();
+    expect(find.text('Reviews'), findsOneWidget);
+    expect(find.text('Needs a pin'), findsOneWidget);
+    last.complete({'answer': 'Select your location'});
+    await t.pumpAndSettle();
+    expect(find.text('Preparing a reply'), findsNothing);
+    expect(find.text('Shop search'), findsNothing);
+    await tap(t, find.text('3 tool calls'));
+    expect(find.text('Shop search'), findsOneWidget);
+    expect(find.text('Reviews'), findsOneWidget);
+    expect(find.text('Needs a pin'), findsOneWidget);
+    await tap(t, find.text('3 tool calls'));
+    expect(find.text('Reviews'), findsNothing);
+  });
+
+  testWidgets('reduced motion stops dots, retry replaces activity in place', (
+    t,
+  ) async {
+    t.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final retry = Completer<Payload>();
+    int calls = 0;
+    await mount(
+      t,
+      (_) => switch (++calls) {
+        1 => tool('get_shop_details', {'shopId': 'missing'}),
+        2 => {'answer': 'No results'},
+        _ => retry.future,
+      },
+    );
+    await submit(t, 'Look up a shop');
+    await tap(t, find.text('1 tool call'));
+    expect(find.text('Unavailable'), findsOneWidget);
+    await tap(t, find.byTooltip('Retry response'));
+    expect(find.text('Look up a shop'), findsOneWidget);
+    expect(find.text('Thinking'), findsOneWidget);
+    expect(t.hasRunningAnimations, isFalse);
+    retry.complete({'answer': 'Which shop?'});
+    await t.pumpAndSettle();
+    expect(find.text('Which shop?'), findsOneWidget);
+    expect(find.text('1 tool call'), findsNothing);
+    expect(find.text('Thinking'), findsNothing);
+  });
+
   testWidgets(
     'edit and retry replace one turn, delete removes it from future history',
     (t) async {
@@ -125,6 +202,9 @@ void main() {
       );
       final old = d.shops.first;
       await submit(t, 'Update my description');
+      await tap(t, find.text('1 tool call'));
+      expect(find.text('Listing changes'), findsOneWidget);
+      expect(find.text('Drafted'), findsOneWidget);
       await tap(t, find.text('Review changes'));
       expect(d.shops.first.about, old.about);
       expect(find.text('Updated description'), findsOneWidget);

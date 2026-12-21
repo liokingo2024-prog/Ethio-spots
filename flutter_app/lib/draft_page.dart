@@ -104,10 +104,7 @@ class _DraftPageState extends State<DraftPage> {
           FilledButton.tonalIcon(
             onPressed: busy || notes.trim().isEmpty ? null : generate,
             icon: busy
-                ? const SizedBox.square(
-                    dimension: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
+                ? const _ThinkingDots()
                 : const Icon(Icons.auto_awesome_rounded),
             label: Text(
               busy

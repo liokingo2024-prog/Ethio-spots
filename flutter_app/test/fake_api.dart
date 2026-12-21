@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:ethio_spots/ai_api.dart';
@@ -11,9 +12,12 @@ final firebase = AiConnection(
 
 typedef Payload = Map<String, dynamic>;
 
-AiApi fakeApi(Payload Function(Payload) reply) => AiApi(
+AiApi fakeApi(FutureOr<Payload> Function(Payload) reply) => AiApi(
   createClient: () => MockClient((request) async {
     final input = jsonDecode(utf8.decode(request.bodyBytes));
-    return http.Response.bytes(utf8.encode(jsonEncode(reply(input))), 200);
+    return http.Response.bytes(
+      utf8.encode(jsonEncode(await reply(input))),
+      200,
+    );
   }),
 );

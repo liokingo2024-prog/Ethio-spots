@@ -9,7 +9,9 @@ class ChatTurn {
     this.directions = const [],
     this.needsPin = false,
     this.distances = const {},
+    this.activity = const [],
   });
+  final List<ToolActivity> activity;
   final ChatProposal? proposal;
   final List<Spot> directions;
   final bool needsPin;
@@ -88,6 +90,7 @@ class DirectoryAssistant {
     MapPoint? origin,
     bool owner = false,
     List<ChatTurn> history = const [],
+    void Function(ToolActivity)? onActivity,
   }) async {
     final connection = _connection;
     final task = owner
@@ -121,7 +124,15 @@ class DirectoryAssistant {
             }.take(40).toList();
     }
 
-    final tools = _ShopTools(this, task, shop, question, origin, now);
+    final tools = _ShopTools(
+      this,
+      task,
+      shop,
+      question,
+      origin,
+      now,
+      onActivity,
+    );
     final result = await d.api.request(connection, task, {
       if (task == AiTask.explore) 'hasStartingPoint': origin != null,
       'language': languages[d.language],
@@ -154,6 +165,7 @@ class DirectoryAssistant {
       needsPin: tools.needsPin,
       directions: tools.directions.toList(),
       distances: tools.distances,
+      activity: List.unmodifiable(tools.activity),
     );
   }
 
