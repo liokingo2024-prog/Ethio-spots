@@ -5,9 +5,14 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:supabase_flutter/supabase_flutter.dart'
+    show SupabaseClient, SignOutScope;
+import 'package:uuid/uuid.dart';
+
 import 'ai_api.dart';
 import 'embeddings.dart';
 
+part 'supabase_store.dart';
 part 'shop_ai.dart';
 part 'listing_draft.dart';
 part 'listing.dart';
@@ -300,13 +305,14 @@ class Review {
     this.author,
     this.rating,
     this.note, {
+    this.id = '',
     this.reply = '',
     this.helpful = false,
     this.photo = '',
     this.helpfulCount = 0,
     this.at = 0,
   });
-  final String spot, author, note;
+  final String id, spot, author, note;
   final int rating;
   String reply;
   bool helpful;
@@ -595,9 +601,17 @@ class Directory extends ChangeNotifier {
     notifyListeners();
   }
 
-  Directory(this.prefs, {Embeddings? model, AiApi? api})
+  Directory(this.prefs, {Embeddings? model, AiApi? api, this.store})
     : _model = model,
-      api = api ?? AiApi() {
+      api = api ?? AiApi(invokeEdge: store?.invokeAi) {
+    if (online) {
+      _connection = const bool.fromEnvironment('SUPABASE_AI_ENABLED')
+          ? AiConnection(provider: AiProvider.supabase)
+          : null;
+      spots = [];
+      reviews = [];
+      return;
+    }
     final raw = prefs.getString('directory.v1');
     if (raw == null) return;
     final data = jsonDecode(raw);
@@ -639,30 +653,200 @@ class Directory extends ChangeNotifier {
 
   bool isPhoneValid(String phone) {
     final clean = phone.trim().replaceAll(' ', '').replaceAll('-', '');
-    return clean.length == 9 &&
-        (clean.startsWith('9') || clean.startsWith('7'));
+    return RegExp(r'^[79]\d{8}$').hasMatch(clean);
+  }
+
+  final SupabaseStore? store;
+  bool get online => store != null;
+  final _pending = <String>{};
+  Map<String, int> saves = {};
+  String? cloudError;
+  bool get refreshing => _pending.contains('refresh');
+
+  void dismissError() {
+    cloudError = null;
+    notifyListeners();
+  }
+
+  /// Publish a change to the UI only once PostgreSQL has accepted it.
+  Future<bool> _change(
+    String key,
+    Future<void> Function(SupabaseStore) write,
+    VoidCallback commit,
+  ) async {
+    final db = store;
+    if (db == null) {
+      commit();
+      persist();
+      return true;
+    }
+    if (refreshing ||
+        (key == 'refresh' && _pending.isNotEmpty) ||
+        !_pending.add(key)) {
+      return false;
+    }
+    cloudError = null;
+    notifyListeners();
+    try {
+      await write(db);
+      commit();
+      return true;
+    } catch (_) {
+      cloudError = key == 'refresh'
+          ? 'Could not refresh. Check your connection and retry.'
+          : 'Could not save changes. Check your connection and listing access, then retry.';
+      return false;
+    } finally {
+      _pending.remove(key);
+      notifyListeners();
+    }
+  }
+
+  Future<bool> refresh() => _change('refresh', (db) => db.load(this), () {});
+
+  Future<bool> completeProfile(
+    String selectedRole, {
+    String name = '',
+    String phone = '',
+  }) {
+    role = selectedRole;
+    accountName = name;
+    accountPhone = phone;
+    profile = name;
+    return _change('profile', (db) => db.saveProfile(this), () {
+      landingTab = role == 'owner' ? 2 : 0;
+      onboarded = true;
+    });
+  }
+
+  Future<bool> preferences({String? name, int? locale, bool? night}) {
+    return _change(
+      'profile',
+      (db) async {
+        await db.client
+            .from('ethio_profiles')
+            .update({
+              if (name != null) 'display_name': name,
+              if (locale != null) 'language': locale,
+              if (night != null) 'dark': night,
+            })
+            .eq('id', db.uid)
+            .select('id')
+            .single();
+      },
+      () {
+        if (name != null) profile = name;
+        if (locale != null) language = locale;
+        if (night != null) dark = night;
+      },
+    );
+  }
+
+  String newListingId() => online
+      ? const Uuid().v4()
+      : DateTime.now().microsecondsSinceEpoch.toString();
+
+  Future<bool> saveListing(Spot s, Spot? original) {
+    if (original != null && (!original.owned || !spots.contains(original))) {
+      return Future.value(false);
+    }
+    return _change(
+      'listing:${s.id}',
+      (db) => original == null
+          ? db.insert(s)
+          : db.update(s.id, SupabaseStore.listingRow(s)),
+      () {
+        if (original != null) {
+          spots[spots.indexOf(original)] = s;
+        } else if (online) {
+          spots.insert(0, s);
+        } else {
+          spots.add(s);
+        }
+      },
+    );
   }
 
   void deleteShop(Spot shop) {
-    if (!shop.owned || !spots.remove(shop)) return;
-    reviews.removeWhere((review) => review.spot == shop.id);
-    views.remove(shop.id);
-    saved.remove(shop.id);
-    persist();
+    if (!shop.owned || !spots.contains(shop)) return;
+    _change('listing:${shop.id}', (db) => db.delete(shop), () {
+      spots.remove(shop);
+      reviews.removeWhere((review) => review.spot == shop.id);
+      views.remove(shop.id);
+      saves.remove(shop.id);
+      saved.remove(shop.id);
+    });
   }
 
   void setShopPin(Spot shop, MapPoint pin) {
     if (!shop.owned || shop.mobileOnly || !spots.contains(shop)) return;
-    shop._pin = pin;
-    persist();
+    _change(
+      'listing:${shop.id}',
+      (db) => db.update(shop.id, {
+        'latitude': pin.latitude,
+        'longitude': pin.longitude,
+      }),
+      () {
+        shop._pin = pin;
+      },
+    );
+  }
+
+  void visibility(Spot s, bool value) {
+    if (!s.owned || !spots.contains(s)) return;
+    _change('listing:${s.id}', (db) => db.update(s.id, {'live': value}), () {
+      s.live = value;
+    });
   }
 
   void bookmark(Spot s) {
-    if (!saved.add(s.id)) saved.remove(s.id);
-    persist();
+    final add = !saved.contains(s.id);
+    _change(
+      'bookmark:${s.id}',
+      (db) => db.toggle('ethio_bookmarks', 'listing_id', s.id, add),
+      () {
+        if (add) {
+          saved.add(s.id);
+        } else {
+          saved.remove(s.id);
+        }
+        if (online && s.owned) {
+          saves[s.id] = (saves[s.id] ?? 0) + (add ? 1 : -1);
+        }
+      },
+    );
   }
 
-  void addReview(
+  Future<void> view(Spot s) async {
+    if (!online) {
+      views[s.id] = (views[s.id] ?? 0) + 1;
+      await persist();
+    } else if (!s.owned && s.live) {
+      try {
+        await store!.recordView(s);
+      } catch (_) {
+        // A failed analytics event must not prevent opening a listing.
+      }
+    }
+  }
+
+  void helpful(Review r) {
+    final add = !r.helpful;
+    _change(
+      'vote:${r.id}',
+      (db) => db.toggle('ethio_votes', 'review_id', r.id, add),
+      () {
+        r.helpful = add;
+      },
+    );
+  }
+
+  Future<bool> reply(Review r, String text) =>
+      _change('reply:${r.id}', (db) => db.reply(r, text), () {
+        r.reply = text;
+      });
+
+  Future<bool> addReview(
     String spotId,
     int stars,
     String feedback,
@@ -670,21 +854,30 @@ class Directory extends ChangeNotifier {
     String photo = '',
   }) {
     final author = name.trim();
-    reviews.insert(
-      0,
-      Review(
-        spotId,
-        author.isEmpty ? 'Anonymous Merchant' : author,
-        stars,
-        feedback.trim(),
-        photo: photo,
-        at: DateTime.now().millisecondsSinceEpoch,
-      ),
+    final r = Review(
+      spotId,
+      author.isEmpty ? 'Anonymous Merchant' : author,
+      stars,
+      feedback.trim(),
+      id: online ? const Uuid().v4() : '',
+      photo: photo,
+      at: DateTime.now().millisecondsSinceEpoch,
     );
-    persist();
+    return _change('review:$spotId', (db) => db.review(r), () {
+      reviews.insert(0, r);
+    });
   }
 
-  void signOut() {
+  Future<void> signOut() async {
+    if (online) {
+      try {
+        await store!.client.auth.signOut(scope: SignOutScope.local);
+      } catch (_) {
+        cloudError = 'Could not sign out. Try again.';
+        notifyListeners();
+      }
+      return;
+    }
     _connection = AiConnection.buildDefault;
     onboarded = false;
     role = '';
@@ -698,6 +891,7 @@ class Directory extends ChangeNotifier {
   bool storageError = false;
 
   Future<void> persist() async {
+    if (online) throw StateError("Cloud data must use scoped writes");
     notifyListeners();
     bool written;
     try {

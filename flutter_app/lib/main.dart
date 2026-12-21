@@ -1,4 +1,4 @@
-import 'dart:async' show TimeoutException;
+import 'dart:async' show TimeoutException, StreamSubscription;
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
@@ -11,11 +11,13 @@ import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'ai_api.dart';
 import 'directory.dart';
 import 'directions.dart';
 import 'embeddings.dart';
 
+part 'supabase_auth.dart';
 part 'i18n.dart';
 part 'discovery.dart';
 part 'details.dart';
@@ -44,8 +46,10 @@ Future<void> main() async {
       'MinishLab potion-base-2M',
     ], await rootBundle.loadString('assets/Potion-LICENSE.txt'));
   });
-  final directory = Directory(await SharedPreferences.getInstance());
-  runApp(EthioSpots(directory));
+  await _bootstrap(await SharedPreferences.getInstance());
+}
+
+Future<void> _loadSearch(Directory directory) async {
   // Let the first screen paint while the browser downloads the model.
   try {
     directory.enableModel(await Embeddings.load());
@@ -113,6 +117,29 @@ class EthioSpots extends StatelessWidget {
         ),
         builder: (context, child) => Column(
           children: [
+            if (data.cloudError case final error?)
+              Material(
+                color: scheme.errorContainer,
+                child: SafeArea(
+                  bottom: false,
+                  child: Row(
+                    children: [
+                      gutter,
+                      Expanded(
+                        child: Text(
+                          error,
+                          style: TextStyle(color: scheme.onErrorContainer),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Dismiss',
+                        onPressed: data.dismissError,
+                        icon: const Icon(Icons.close),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             if (data.storageError)
               Material(
                 color: scheme.errorContainer,
@@ -289,12 +316,16 @@ class Settings extends StatelessWidget {
           const Icon(Icons.account_circle_rounded, size: 64, color: gold),
           space,
           Text(
-            d.profile.isEmpty ? 'Guest explorer' : d.profile,
+            d.profile.isEmpty
+                ? (d.online ? 'Explorer' : 'Guest explorer')
+                : d.profile,
             textAlign: TextAlign.center,
             style: display(24),
           ),
-          const Text(
-            'Your profile is stored on this device.',
+          Text(
+            d.online
+                ? d.store!.client.auth.currentUser?.email ?? 'Signed in'
+                : 'Your profile is stored on this device.',
             textAlign: TextAlign.center,
           ),
           if (d.role.isNotEmpty)
@@ -314,24 +345,26 @@ class Settings extends StatelessWidget {
               final name = await ask(
                 context,
                 d,
-                'Local profile',
+                d.online ? 'Profile' : 'Local profile',
                 'Display name',
                 initial: d.profile,
               );
               if (name != null) {
-                d.profile = name;
-                d.persist();
+                d.preferences(name: name);
               }
             },
             child: Text(
-              d.profile.isEmpty ? 'Create local profile' : 'Edit name',
+              !d.online && d.profile.isEmpty
+                  ? 'Create local profile'
+                  : 'Edit name',
             ),
           ),
-          if (d.profile.isNotEmpty)
+          if (d.online)
+            TextButton(onPressed: d.signOut, child: const Text('Sign out'))
+          else if (d.profile.isNotEmpty)
             TextButton(
               onPressed: () {
-                d.profile = '';
-                d.persist();
+                d.preferences(name: '');
               },
               child: const Text('Switch to guest'),
             ),
@@ -357,8 +390,7 @@ class Settings extends StatelessWidget {
             title: Text(d.tr('Dark mode', 'ጨለማ ገጽታ', 'Haala dukkanaa')),
             value: d.dark,
             onChanged: (v) {
-              d.dark = v;
-              d.persist();
+              d.preferences(night: v);
             },
           ),
           DropdownButtonFormField<int>(
@@ -373,8 +405,7 @@ class Settings extends StatelessWidget {
                 DropdownMenuItem(value: i, child: Text(languages[i])),
             ],
             onChanged: (i) {
-              d.language = i!;
-              d.persist();
+              d.preferences(locale: i!);
             },
           ),
           ListTile(

@@ -6,7 +6,7 @@ class SpotImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (spot.image.isNotEmpty) {
-      return Image.memory(base64Decode(spot.image), fit: BoxFit.cover);
+      return listingPhoto(spot.image, fit: BoxFit.cover);
     }
     if (spot.isService) return _ServiceImage(spot.category);
     if (spot.photo < 0) {
@@ -155,6 +155,17 @@ class _DiscoverState extends State<Discover> {
               ),
             ),
           ),
+          if (d.online)
+            IconButton(
+              tooltip: 'Refresh listings',
+              onPressed: d.refreshing ? null : d.refresh,
+              icon: d.refreshing
+                  ? const SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.refresh_rounded),
+            ),
         ],
       ),
       space,
@@ -432,8 +443,7 @@ class _SavedCard extends StatelessWidget {
             _ => ('Get Directions', Icons.near_me_outlined),
           };
     void details() {
-      d.views[s.id] = (d.views[s.id] ?? 0) + 1;
-      d.persist();
+      d.view(s);
       open(context, Details(d, s));
     }
 
@@ -640,8 +650,7 @@ class SpotCard extends StatelessWidget {
       button: true,
       child: GestureDetector(
         onTap: () {
-          d.views[s.id] = (d.views[s.id] ?? 0) + 1;
-          d.persist();
+          d.view(s);
           open(context, Details(d, s));
         },
         child: Column(

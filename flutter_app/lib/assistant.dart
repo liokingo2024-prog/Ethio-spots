@@ -259,8 +259,7 @@ class _ShopAssistantState extends State<ShopAssistant> {
           message(context, 'This review changed. Request a fresh draft.');
           return;
         }
-        action.review.reply = reply;
-        d.persist();
+        if (!await d.reply(action.review, reply) || !mounted) return;
     }
     setState(() => applied.add(action));
   }
@@ -405,10 +404,10 @@ class _ShopAssistantState extends State<ShopAssistant> {
         const SizedBox(height: 8),
         Text(
           widget.owner
-              ? 'Ask about your listing, recent reviews or activity on this device.'
+              ? 'Ask about your listing, recent reviews or activity.'
               : selected == null
               ? localSearch
-                    ? 'Search places and services on this device. Connect AI for conversation and follow-ups.'
+                    ? 'Search places and services in the directory. Connect AI for conversation and follow-ups.'
                     : 'I can compare places and services, check prices and help narrow your choices.'
               : 'Ask about this spot’s details and reviews.',
         ),
@@ -482,8 +481,7 @@ class _ShopAssistantState extends State<ShopAssistant> {
                     ),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () {
-                      d.views[s.id] = (d.views[s.id] ?? 0) + 1;
-                      d.persist();
+                      d.view(s);
                       open(context, Details(d, s));
                     },
                   ),

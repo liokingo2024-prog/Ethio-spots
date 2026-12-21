@@ -176,8 +176,7 @@ class _AppDrawer extends StatelessWidget {
                     ),
                     initialValue: d.language,
                     onSelected: (value) {
-                      d.language = value;
-                      d.persist();
+                      d.preferences(locale: value);
                     },
                     itemBuilder: (_) => [
                       for (final (i, language) in languages.indexed)
@@ -219,8 +218,7 @@ class _AppDrawer extends StatelessWidget {
                     ),
                     value: d.dark,
                     onChanged: (value) {
-                      d.dark = value;
-                      d.persist();
+                      d.preferences(night: value);
                     },
                   ),
                   ListTile(

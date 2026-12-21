@@ -621,6 +621,7 @@ class _ReviewSectionState extends State<_ReviewSection> {
   final feedback = TextEditingController();
   String photo = '';
   bool posted = false;
+  bool posting = false;
 
   @override
   void initState() {
@@ -787,8 +788,8 @@ class _ReviewSectionState extends State<_ReviewSection> {
                     children: [
                       ClipRRect(
                         borderRadius: BorderRadius.circular(14),
-                        child: Image.memory(
-                          base64Decode(photo),
+                        child: listingPhoto(
+                          photo,
                           height: 140,
                           width: double.infinity,
                           fit: BoxFit.cover,
@@ -815,14 +816,18 @@ class _ReviewSectionState extends State<_ReviewSection> {
                   alignment: Alignment.centerLeft,
                   child: OutlinedButton.icon(
                     onPressed: () async {
-                      final picked = await pickPhoto(context);
+                      final picked = await choosePhoto(context, d, photo);
                       if (picked != null && mounted) {
                         setState(() => photo = picked);
                       }
                     },
                     icon: const Icon(Icons.add_a_photo_outlined, size: 18),
                     label: Text(
-                      photo.isEmpty ? 'Add a photo (optional)' : 'Change photo',
+                      d.online
+                          ? 'External photo URL (optional)'
+                          : photo.isEmpty
+                          ? 'Add a photo (optional)'
+                          : 'Change photo',
                     ),
                   ),
                 ),
@@ -857,16 +862,20 @@ class _ReviewSectionState extends State<_ReviewSection> {
                 ],
                 space,
                 FilledButton(
-                  onPressed: feedback.text.trim().isEmpty
+                  onPressed: posting || feedback.text.trim().isEmpty
                       ? null
-                      : () {
-                          d.addReview(
+                      : () async {
+                          setState(() => posting = true);
+                          final ok = await d.addReview(
                             s.id,
                             stars,
                             feedback.text.trim(),
                             author.text,
                             photo: photo,
                           );
+                          if (!mounted) return;
+                          setState(() => posting = false);
+                          if (!ok) return;
                           feedback.clear();
                           author.text = '';
                           setState(() {
@@ -900,7 +909,9 @@ class _ReviewSectionState extends State<_ReviewSection> {
             OutlinedButton(
               onPressed: () => message(
                 context,
-                'You are viewing all reviews saved on this device.',
+                d.online
+                    ? 'You are viewing all reviews for this listing.'
+                    : 'You are viewing all reviews saved on this device.',
               ),
               child: Text('View All ${reviews.length} Reviews'),
             ),
@@ -982,8 +993,8 @@ class _ReviewTile extends StatelessWidget {
             const SizedBox(height: 10),
             ClipRRect(
               borderRadius: BorderRadius.circular(12),
-              child: Image.memory(
-                base64Decode(r.photo),
+              child: listingPhoto(
+                r.photo,
                 height: 140,
                 width: double.infinity,
                 fit: BoxFit.cover,
@@ -1015,8 +1026,7 @@ class _ReviewTile extends StatelessWidget {
           const SizedBox(height: 4),
           TextButton.icon(
             onPressed: () {
-              r.helpful = !r.helpful;
-              d.persist();
+              d.helpful(r);
             },
             icon: Icon(
               r.helpful ? Icons.thumb_up : Icons.thumb_up_outlined,
@@ -1081,8 +1091,8 @@ class ReviewCard extends StatelessWidget {
             const SizedBox(height: 10),
             ClipRRect(
               borderRadius: BorderRadius.circular(12),
-              child: Image.memory(
-                base64Decode(r.photo),
+              child: listingPhoto(
+                r.photo,
                 height: 140,
                 width: double.infinity,
                 fit: BoxFit.cover,
@@ -1112,8 +1122,7 @@ class ReviewCard extends StatelessWidget {
                   initial: r.reply,
                 );
                 if (text != null) {
-                  r.reply = text;
-                  d.persist();
+                  d.reply(r, text);
                 }
               },
               child: Text(
@@ -1126,8 +1135,7 @@ class ReviewCard extends StatelessWidget {
           else
             TextButton.icon(
               onPressed: () {
-                r.helpful = !r.helpful;
-                d.persist();
+                d.helpful(r);
               },
               icon: Icon(
                 r.helpful ? Icons.thumb_up : Icons.thumb_up_outlined,

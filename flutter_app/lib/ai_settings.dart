@@ -137,7 +137,10 @@ class _AiSettingsState extends State<AiSettings> {
           decoration: const InputDecoration(labelText: 'Provider'),
           items: [
             for (final option in AiProvider.values)
-              DropdownMenuItem(value: option, child: Text(option.label)),
+              if (widget.d.online
+                  ? option != AiProvider.firebase
+                  : option != AiProvider.supabase)
+                DropdownMenuItem(value: option, child: Text(option.label)),
           ],
           onChanged: busy
               ? null
@@ -154,7 +157,11 @@ class _AiSettingsState extends State<AiSettings> {
                 },
         ),
         space,
-        if (firebase) ...[
+        if (provider == AiProvider.supabase) ...[
+          const Text(
+            'Use the ethio-ai function with your signed-in account. Provider credentials stay on the server.',
+          ),
+        ] else if (firebase) ...[
           TextField(
             controller: endpoint,
             enabled: !busy,
@@ -401,7 +408,7 @@ class AiSetupPanel extends StatelessWidget {
         const Text('Connect an AI provider', style: strong),
         const SizedBox(height: 6),
         const Text(
-          'Use a test key for this session or connect your Firebase function.',
+          'Connect a server function or use a test key for this session.',
         ),
         space,
         FilledButton.tonalIcon(

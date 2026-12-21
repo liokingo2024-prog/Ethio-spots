@@ -1,0 +1,381 @@
+part of 'main.dart';
+
+const _projectUrl = String.fromEnvironment('SUPABASE_URL');
+const _publicKey = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
+const _demo = bool.fromEnvironment('DEMO_MODE');
+const _google = bool.fromEnvironment('SUPABASE_GOOGLE_ENABLED');
+
+String? _redirect({bool recovery = false}) {
+  if (!kIsWeb) return null;
+  return Uri.parse(
+    '${Uri.base.origin}${Uri.base.path}',
+  ).replace(queryParameters: recovery ? {'recovery': '1'} : null).toString();
+}
+
+Future<void> _bootstrap(SharedPreferences prefs) async {
+  if (_demo && _projectUrl.isEmpty && _publicKey.isEmpty) {
+    final directory = Directory(prefs);
+    runApp(EthioSpots(directory));
+    await _loadSearch(directory);
+    return;
+  }
+  final url = Uri.tryParse(_projectUrl);
+  final local = const {'localhost', '127.0.0.1'}.contains(url?.host);
+  if (url == null ||
+      url.host.isEmpty ||
+      (!local && url.scheme != 'https') ||
+      !_publicKey.startsWith('sb_publishable_')) {
+    runApp(
+      const _StatusPage(
+        'Supabase configuration is missing. Set the project URL and publishable key before building.',
+      ),
+    );
+    return;
+  }
+  final recovery =
+      kIsWeb &&
+      Uri.base.queryParameters['recovery'] == '1' &&
+      Uri.base.queryParameters.containsKey('code');
+  try {
+    final supabase = await Supabase.initialize(
+      url: _projectUrl,
+      publishableKey: _publicKey,
+      debug: false,
+    );
+    runApp(_SessionGate(prefs, supabase.client, recovery));
+  } catch (_) {
+    runApp(
+      const _StatusPage(
+        'Could not start Supabase. Check the project settings and reload.',
+      ),
+    );
+  }
+}
+
+class _StatusPage extends StatelessWidget {
+  final String text;
+  final VoidCallback? retry, signOut;
+  const _StatusPage(this.text, {this.retry, this.signOut});
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    debugShowCheckedModeBanner: false,
+    theme: ThemeData(colorSchemeSeed: pine),
+    home: Scaffold(
+      backgroundColor: paper,
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('Ethio-spots', style: display(30).copyWith(color: pine)),
+              space,
+              if (text.isEmpty)
+                const CircularProgressIndicator()
+              else
+                Text(text, textAlign: TextAlign.center),
+              if (retry != null) ...[
+                space,
+                FilledButton(onPressed: retry, child: const Text('Retry')),
+              ],
+              if (signOut != null)
+                TextButton(onPressed: signOut, child: const Text('Sign out')),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+// Replace the entire navigator (including open editors and chats) on account change.
+class _SessionGate extends StatefulWidget {
+  const _SessionGate(this.prefs, this.client, this.recovery);
+  final SharedPreferences prefs;
+  final SupabaseClient client;
+  final bool recovery;
+  @override
+  State<_SessionGate> createState() => _SessionGateState();
+}
+
+class _SessionGateState extends State<_SessionGate> {
+  late final StreamSubscription<AuthState> events;
+  late Directory directory;
+  bool loading = false, failed = false, recovery = false;
+  @override
+  void initState() {
+    super.initState();
+    recovery = widget.recovery && widget.client.auth.currentSession != null;
+    load();
+    events = widget.client.auth.onAuthStateChange.listen(
+      (event) {
+        if (event.event == AuthChangeEvent.passwordRecovery) {
+          recovery = true;
+        } else if (event.event == AuthChangeEvent.signedOut) {
+          recovery = false;
+        } else if (directory.store!.userId ==
+            widget.client.auth.currentUser?.id) {
+          return;
+        }
+        load();
+      },
+      onError: (Object error) {
+        if (mounted) {
+          setState(() {
+            failed = true;
+            loading = false;
+          });
+        }
+      },
+    );
+  }
+
+  void load() async {
+    final store = SupabaseStore(widget.client);
+    final d = Directory(widget.prefs, store: store);
+    setState(() {
+      directory = d;
+      failed = false;
+      loading = store.userId != null && !recovery;
+    });
+    if (!loading) return;
+    final ok = await d.refresh();
+    if (!mounted || directory != d) return;
+    setState(() {
+      failed = !ok;
+      loading = false;
+    });
+    if (ok) _loadSearch(d);
+  }
+
+  @override
+  void dispose() {
+    events.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (loading) return const _StatusPage('');
+    if (failed) {
+      return _StatusPage(
+        'Unable to load your directory. Check the connection and database setup.',
+        retry: load,
+        signOut: directory.signOut,
+      );
+    }
+    if (recovery) {
+      return MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(colorSchemeSeed: pine),
+        home: Scaffold(
+          body: SafeArea(
+            child: PageList([
+              _AccountForm(
+                widget.client,
+                onRecovered: () {
+                  recovery = false;
+                  load();
+                },
+              ),
+              TextButton(
+                onPressed: directory.signOut,
+                child: const Text('Sign out'),
+              ),
+            ]),
+          ),
+        ),
+      );
+    }
+    return EthioSpots(directory, key: ObjectKey(directory));
+  }
+}
+
+class _AccountForm extends StatefulWidget {
+  const _AccountForm(this.client, {this.onRecovered});
+  final SupabaseClient client;
+  final VoidCallback? onRecovered;
+  @override
+  State<_AccountForm> createState() => _AccountFormState();
+}
+
+class _AccountFormState extends State<_AccountForm> {
+  final email = TextEditingController(), password = TextEditingController();
+  bool register = false, busy = false, hidden = true;
+  String? error, notice;
+  bool get recovery => widget.onRecovered != null;
+
+  @override
+  void dispose() {
+    email.dispose();
+    password.dispose();
+    super.dispose();
+  }
+
+  Future<void> submit({bool reset = false, bool google = false}) async {
+    if (busy) return;
+    final address = email.text.trim();
+    final auth = widget.client.auth;
+    setState(() {
+      busy = true;
+      error = null;
+      notice = null;
+    });
+    try {
+      if (google) {
+        if (!await auth.signInWithOAuth(
+          OAuthProvider.google,
+          redirectTo: _redirect(),
+        )) {
+          error = 'Could not open Google sign-in.';
+        }
+      } else if (!recovery && !address.contains('@')) {
+        error = 'Enter your email address.';
+      } else if (reset) {
+        await auth.resetPasswordForEmail(
+          address,
+          redirectTo: _redirect(recovery: true),
+        );
+        notice =
+            'Check your email for a password reset link. Open it in this browser.';
+      } else if (password.text.isEmpty ||
+          ((register || recovery) && password.text.length < 8)) {
+        error = register || recovery
+            ? 'Use at least 8 characters.'
+            : 'Enter your password.';
+      } else if (recovery) {
+        await auth.updateUser(UserAttributes(password: password.text));
+        if (mounted) widget.onRecovered!();
+      } else if (register) {
+        final response = await auth.signUp(
+          email: address,
+          password: password.text,
+          emailRedirectTo: _redirect(),
+        );
+        if (mounted && response.session == null) {
+          password.clear();
+          register = false;
+          notice =
+              'Check your email to confirm your account. Open the link in this browser.';
+        }
+      } else {
+        await auth.signInWithPassword(email: address, password: password.text);
+      }
+    } on AuthException catch (e) {
+      error = e.message;
+    } catch (_) {
+      error =
+          'Could not connect. Check your internet connection and try again.';
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final title = recovery
+        ? 'Set new password'
+        : register
+        ? 'Create account'
+        : 'Sign In';
+    return Panel(
+      AutofillGroup(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              recovery
+                  ? title
+                  : register
+                  ? 'Join Ethio-spots'
+                  : 'Welcome back',
+              style: display(26),
+            ),
+            space,
+            if (!recovery) ...[
+              TextField(
+                controller: email,
+                enabled: !busy,
+                keyboardType: TextInputType.emailAddress,
+                autofillHints: const [AutofillHints.email],
+                decoration: const InputDecoration(
+                  labelText: 'Email',
+                  prefixIcon: Icon(Icons.mail_outline_rounded),
+                ),
+              ),
+              space,
+            ],
+            TextField(
+              controller: password,
+              enabled: !busy,
+              obscureText: hidden,
+              autocorrect: false,
+              enableSuggestions: false,
+              onSubmitted: (_) => submit(),
+              autofillHints: [
+                register || recovery
+                    ? AutofillHints.newPassword
+                    : AutofillHints.password,
+              ],
+              decoration: InputDecoration(
+                labelText: recovery ? 'New password' : 'Password',
+                prefixIcon: const Icon(Icons.lock_outline_rounded),
+                suffixIcon: IconButton(
+                  tooltip: hidden ? 'Show password' : 'Hide password',
+                  onPressed: () => setState(() => hidden = !hidden),
+                  icon: Icon(
+                    hidden
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                  ),
+                ),
+              ),
+            ),
+            if (!register && !recovery)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: busy ? null : () => submit(reset: true),
+                  child: const Text('Forgot Password?'),
+                ),
+              ),
+            if (error != null)
+              Text(
+                error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            if (notice != null) Text(notice!, style: strong),
+            space,
+            FilledButton(
+              onPressed: busy ? null : () => submit(),
+              child: Text(busy ? 'Please wait…' : title),
+            ),
+            if (!recovery) ...[
+              if (_google && kIsWeb) ...[
+                space,
+                OutlinedButton.icon(
+                  onPressed: busy ? null : () => submit(google: true),
+                  icon: const Icon(Icons.g_mobiledata_rounded),
+                  label: const Text('Continue with Google'),
+                ),
+              ],
+              TextButton(
+                onPressed: busy
+                    ? null
+                    : () => setState(() {
+                        register = !register;
+                        error = null;
+                        notice = null;
+                        password.clear();
+                      }),
+                child: Text(
+                  register ? 'Already registered? Sign In' : 'Sign Up',
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}

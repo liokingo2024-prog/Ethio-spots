@@ -72,7 +72,11 @@ class DirectoryAssistant {
       if (task == AiTask.shop && s.phone.isNotEmpty) 'phone': '+251${s.phone}',
       if (task == AiTask.owner) ...{
         'visible': s.live,
-        'viewsOnDevice': d.views[s.id] ?? 0,
+        if (d.online) ...{
+          'views': d.views[s.id] ?? 0,
+          'bookmarks': d.saves[s.id] ?? 0,
+        } else
+          'viewsOnDevice': d.views[s.id] ?? 0,
         'unansweredReviews': reviews
             .where((r) => r.reply.trim().isEmpty)
             .length,
@@ -118,7 +122,7 @@ class DirectoryAssistant {
               'Naannolee tarreeffaman ilaali. Fageenyi hin beekamu.',
             )
           : d.tr(
-              'Matches from this device',
+              d.online ? 'Directory matches' : 'Matches from this device',
               'በዚህ መሣሪያ የተገኙ',
               'Bu’aa meeshaa kanaa',
             );

@@ -32,11 +32,23 @@ jobs:
       - name: Build web app
         working-directory: flutter_app
         env:
-          FIREBASE_AI_URL: ${{ vars.FIREBASE_AI_URL }}
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+          SUPABASE_GOOGLE_ENABLED: ${{ vars.SUPABASE_GOOGLE_ENABLED }}
+          SUPABASE_AI_ENABLED: ${{ vars.SUPABASE_AI_ENABLED }}
           PAGES_BASE_PATH: ${{ steps.pages.outputs.base_path }}
         run: |
+          if [[ "$SUPABASE_URL" != https://* || "$SUPABASE_PUBLISHABLE_KEY" != sb_publishable_* ]]; then
+            echo "::error::Set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in repository variables before deploying."
+            exit 1
+          fi
           flutter pub get --enforce-lockfile
-          flutter build web --release --no-pub --dart-define="FIREBASE_AI_URL=$FIREBASE_AI_URL" --base-href "${PAGES_BASE_PATH%/}/"
+          flutter build web --release --no-pub \
+            --dart-define="SUPABASE_URL=$SUPABASE_URL" \
+            --dart-define="SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY" \
+            --dart-define="SUPABASE_GOOGLE_ENABLED=${SUPABASE_GOOGLE_ENABLED:-false}" \
+            --dart-define="SUPABASE_AI_ENABLED=${SUPABASE_AI_ENABLED:-false}" \
+            --base-href "${PAGES_BASE_PATH%/}/"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: flutter_app/build/web

@@ -1,0 +1,6 @@
+project_id = "ethio-spots"
+
+[functions.ethio-ai]
+# The function validates the caller through the project's Auth and PostgREST
+# endpoints, including projects using asymmetric signing keys.
+verify_jwt = false

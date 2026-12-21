@@ -40,6 +40,12 @@ void main() {
           url: 'https://example.org/function',
         );
         final api = AiApi(
+          invokeEdge: (body) async {
+            expect(provider, AiProvider.supabase);
+            expect(body['input'], {'task': 'explore', 'question': 'ቡና'});
+            expect(body.toString(), isNot(contains(testKey)));
+            return {'answer': 'አዲስ'};
+          },
           createClient: () => MockClient((request) async {
             expect(request.method, 'POST');
             expect(request.url.toString(), isNot(contains(testKey)));
@@ -86,6 +92,8 @@ void main() {
                     },
                   ],
                 };
+              case AiProvider.supabase:
+                fail('Supabase uses its authenticated SDK transport');
               case AiProvider.firebase:
                 expect(request.url.toString(), 'https://example.org/function');
                 expect(request.headers.toString(), isNot(contains(testKey)));

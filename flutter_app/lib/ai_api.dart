@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 enum AiProvider {
   gemini('Gemini', 'gemini-2.5-flash'),
   openAI('OpenAI compatible', 'gpt-4o-mini'),
+  supabase('Supabase', ''),
   firebase('Firebase HTTPS', '');
 
   const AiProvider(this.label, this.defaultModel);
@@ -105,6 +106,9 @@ class AiConnection {
     String url = '',
     String baseUrl = OpenAiServer.defaultUrl,
   }) {
+    if (provider == AiProvider.supabase) {
+      return AiConnection._(provider, '', '', Uri(path: 'ethio-ai'));
+    }
     if (provider == AiProvider.firebase) {
       final uri = Uri.tryParse(url.trim());
       if (uri == null ||
@@ -139,7 +143,9 @@ class AiConnection {
       server?.selectModel(name) ??
       AiConnection(provider: provider, model: name, key: _key);
 
-  String get label => provider == AiProvider.firebase
+  String get label => provider == AiProvider.supabase
+      ? 'Supabase · ethio-ai'
+      : provider == AiProvider.firebase
       ? 'Firebase · ${endpoint.host}'
       : '${server == null ? provider.label : endpoint.host} · $model';
 
@@ -188,7 +194,7 @@ Return {"name":string,"area":string,"description":string,"category":string,
     AiTask.explore =>
       'Help visitors find places and service providers. Understand follow-ups. Suggest up to five matching listings and briefly explain why. Ask a short clarifying question if needed.',
     AiTask.owner =>
-      'Help the owner improve this listing and respond to reviews. Use the supplied local activity. Clearly distinguish advice from facts. Only prepare drafts when explicitly asked.',
+      'Help the owner improve this listing and respond to reviews. Use the supplied activity. Clearly distinguish advice from facts. Only prepare drafts when explicitly asked.',
     _ =>
       'Answer questions about the selected place using its details and reviews.',
   };
@@ -213,7 +219,8 @@ text. Use an empty array when no recommendation is appropriate.''';
 }
 
 class AiApi {
-  AiApi({http.Client Function()? createClient})
+  final Future<Object?> Function(Map<String, Object?>)? invokeEdge;
+  AiApi({http.Client Function()? createClient, this.invokeEdge})
     : _createClient = createClient ?? http.Client.new;
   final http.Client Function() _createClient;
 
@@ -281,6 +288,8 @@ class AiApi {
             if (connection.server!.baseUrl == OpenAiServer.defaultUrl)
               'response_format': {'type': 'json_object'},
           });
+        case AiProvider.supabase:
+          break;
         case AiProvider.firebase:
           request.body = jsonEncode({
             ...input,
@@ -290,7 +299,23 @@ class AiApi {
       }
       final Object? response;
       try {
-        response = await _send(request);
+        if (provider == AiProvider.supabase) {
+          if (invokeEdge == null) throw AiError.missing;
+          try {
+            response = await invokeEdge!({
+              'instructions': instructions,
+              'input': input,
+              if (offerTools) 'tools': definitions,
+              if (results.isNotEmpty) 'toolResults': results,
+            }).timeout(const Duration(seconds: 45));
+          } catch (_) {
+            throw const AiError(
+              'Supabase AI is unavailable. Check your session, usage limit and function settings.',
+            );
+          }
+        } else {
+          response = await _send(request);
+        }
       } on _UnsupportedTools {
         // Some compatible gateways support chat but reject native tools.
         if (!native ||
@@ -358,7 +383,9 @@ Available tools: ${jsonEncode(definitions)}''',
         final decoded = _decode(provider, response);
         if (decoded['toolCalls'] case List raw
             when raw.isNotEmpty &&
-                (provider == AiProvider.firebase || !native)) {
+                (provider == AiProvider.firebase ||
+                    provider == AiProvider.supabase ||
+                    !native)) {
           for (final item in raw) {
             if (item case {
               'name': String name,
@@ -471,7 +498,7 @@ Available tools: ${jsonEncode(definitions)}''',
 
   Map<String, dynamic> _decode(AiProvider provider, Object? response) {
     final Object? value;
-    if (provider == AiProvider.firebase) {
+    if (provider == AiProvider.firebase || provider == AiProvider.supabase) {
       value = response;
     } else {
       final String content;

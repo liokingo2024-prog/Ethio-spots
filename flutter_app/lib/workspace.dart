@@ -156,9 +156,9 @@ class ShopActivity extends StatelessWidget {
                   .toStringAsFixed(1);
         final stats = {
           views: shops.fold(0, (sum, s) => sum + (d.views[s.id] ?? 0)),
-          d.tr('Saved', 'የተቀመጡ', 'Kuufame'): shops
-              .where((s) => d.saved.contains(s.id))
-              .length,
+          d.tr('Saved', 'የተቀመጡ', 'Kuufame'): d.online
+              ? shops.fold(0, (sum, s) => sum + (d.saves[s.id] ?? 0))
+              : shops.where((s) => d.saved.contains(s.id)).length,
           t(d, 'reviews'): reviews.length,
         };
         return Scaffold(
@@ -173,7 +173,13 @@ class ShopActivity extends StatelessWidget {
           ),
           body: PageList([
             Text(
-              d.tr('On this device', 'በዚህ መሣሪያ ላይ', 'Meeshaa kana irratti'),
+              d.online
+                  ? t(d, 'myListings')
+                  : d.tr(
+                      'On this device',
+                      'በዚህ መሣሪያ ላይ',
+                      'Meeshaa kana irratti',
+                    ),
               style: display(24),
             ),
             space,

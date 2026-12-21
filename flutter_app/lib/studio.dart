@@ -1,5 +1,58 @@
 part of 'main.dart';
 
+Future<String?> choosePhoto(
+  BuildContext context,
+  Directory d,
+  String current,
+) async {
+  if (!d.online) return pickPhoto(context);
+  final raw = await ask(
+    context,
+    d,
+    'External photo',
+    'Public HTTPS image URL',
+    initial: current,
+  );
+  if (raw == null) return null;
+  try {
+    SupabaseStore.photoUrl(raw);
+    return raw;
+  } on FormatException catch (e) {
+    if (context.mounted) message(context, e.message);
+    return null;
+  }
+}
+
+Widget listingPhoto(
+  String value, {
+  double? width,
+  double? height,
+  required BoxFit fit,
+}) {
+  if (value.startsWith('https://')) {
+    return Image.network(
+      value,
+      width: width,
+      height: height,
+      fit: fit,
+      errorBuilder: (_, _, _) => SizedBox(
+        width: width,
+        height: height,
+        child: const ColoredBox(
+          color: pine,
+          child: Icon(Icons.broken_image_outlined, color: paper),
+        ),
+      ),
+    );
+  }
+  return Image.memory(
+    base64Decode(value),
+    width: width,
+    height: height,
+    fit: fit,
+  );
+}
+
 Future<String?> pickPhoto(BuildContext context) async {
   try {
     final file = await ImagePicker().pickImage(
@@ -369,7 +422,9 @@ class _ShopCard extends StatelessWidget {
         title: Text(d.tr('Delete listing?', 'ሱቁ ይሰረዝ?', 'Suuqii haquu?')),
         content: Text(
           d.tr(
-            'Remove ${shop.name} and all its reviews from this device? This cannot be undone.',
+            d.online
+                ? 'Delete ${shop.name} and its reviews for everyone? This cannot be undone.'
+                : 'Remove ${shop.name} and all its reviews from this device? This cannot be undone.',
             '${shop.name} እና ሁሉም አስተያየቶቹ ከዚህ መሣሪያ ይሰረዙ? መልሶ ማግኘት አይቻልም።',
             '${shop.name} fi yaadawwan isaa hunda meeshaa kana irraa haquu? Deebisuu hin dandeessan.',
           ),
@@ -447,8 +502,7 @@ class _ShopCard extends StatelessWidget {
       ),
     ];
     void toggle(bool value) {
-      shop.live = value;
-      d.persist();
+      d.visibility(shop, value);
     }
 
     return Container(
@@ -856,7 +910,7 @@ class _EditorState extends State<Editor> {
   }
 
   Future<void> pick() async {
-    final picked = await pickPhoto(context);
+    final picked = await choosePhoto(context, widget.d, photo);
     if (picked != null && mounted) setState(() => photo = picked);
   }
 
@@ -905,7 +959,9 @@ class _EditorState extends State<Editor> {
     ),
   );
 
-  void submit() {
+  bool saving = false;
+  Future<void> submit() async {
+    if (saving) return;
     FocusScope.of(context).unfocus();
     final errors = form.currentState!.validateGranularly();
     if (errors.isNotEmpty) {
@@ -922,7 +978,7 @@ class _EditorState extends State<Editor> {
     final phone = localPhone(values['Phone']!);
     final pin = mobileOnly ? null : shopPin;
     final s = Spot(
-      old?.id ?? DateTime.now().microsecondsSinceEpoch.toString(),
+      old?.id ?? d.newListingId(),
       values['Shop name']!,
       service ? trade : category,
       mobileOnly ? coverage.first : values['Address or landmark']!,
@@ -969,24 +1025,24 @@ class _EditorState extends State<Editor> {
       live: old?.live ?? true,
       stars: old?.stars ?? 0,
     );
-    if (old == null) {
-      d.spots.add(s);
-    } else {
-      if (!old!.owned || !d.spots.contains(old)) {
-        message(context, 'This listing changed. Reopen it before saving.');
-        return;
-      }
-      d.spots[d.spots.indexOf(old!)] = s;
+    setState(() => saving = true);
+    final ok = await d.saveListing(s, old);
+    if (!mounted) return;
+    setState(() => saving = false);
+    if (!ok) {
+      message(context, 'Listing not saved. Check the details and try again.');
+      return;
     }
-    d.persist();
     Navigator.pop(context, s);
     message(
       context,
-      d.tr(
-        'Listing saved on this device',
-        'መዝገቡ በዚህ መሣሪያ ላይ ተቀምጧል',
-        'Galmeen meeshaa kana irratti kuufameera',
-      ),
+      d.online
+          ? d.tr('Listing saved', 'መዝገቡ ተቀምጧል', 'Galmeen kuufameera')
+          : d.tr(
+              'Listing saved on this device',
+              'መዝገቡ በዚህ መሣሪያ ላይ ተቀምጧል',
+              'Galmeen meeshaa kana irratti kuufameera',
+            ),
     );
   }
 
@@ -1081,17 +1137,15 @@ class _EditorState extends State<Editor> {
                 if (photo.isNotEmpty)
                   ClipRRect(
                     borderRadius: BorderRadius.circular(18),
-                    child: Image.memory(
-                      base64Decode(photo),
-                      height: 160,
-                      fit: BoxFit.cover,
-                    ),
+                    child: listingPhoto(photo, height: 160, fit: BoxFit.cover),
                   ),
                 OutlinedButton.icon(
                   onPressed: pick,
                   icon: const Icon(Icons.add_a_photo_outlined),
                   label: Text(
-                    photo.isEmpty
+                    d.online
+                        ? (photo.isEmpty ? 'Add photo URL' : 'Change photo URL')
+                        : photo.isEmpty
                         ? d.tr('Add photo', 'ፎቶ ጨምር', 'Suuraa dabali')
                         : d.tr('Change photo', 'ፎቶ ቀይር', 'Suuraa jijjiiri'),
                   ),
@@ -1344,7 +1398,7 @@ class _EditorState extends State<Editor> {
                 constraints: const BoxConstraints(maxWidth: 680),
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
                 child: FilledButton(
-                  onPressed: submit,
+                  onPressed: saving ? null : submit,
                   child: Text(
                     d.tr('Save listing', 'መዝገቡን አስቀምጥ', 'Galmee kuusi'),
                   ),

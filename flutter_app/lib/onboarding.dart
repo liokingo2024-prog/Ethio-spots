@@ -26,7 +26,9 @@ class OnboardingFlow extends StatefulWidget {
 }
 
 class _OnboardingFlowState extends State<OnboardingFlow> {
-  _Step step = _Step.welcome;
+  late _Step step = widget.data.store?.userId != null
+      ? _Step.role
+      : _Step.welcome;
   String role = '';
   String? error;
   bool passwordVisible = false;
@@ -73,6 +75,10 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   }
 
   void _back() {
+    if (step == _Step.role && widget.data.online) {
+      widget.data.signOut();
+      return;
+    }
     if (step == _Step.welcome || step == _Step.success) return;
     setState(() {
       error = null;
@@ -140,8 +146,10 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       message(context, 'Add a business name and description first.');
       return;
     }
-    final mapped = kotlinCategories
-        .firstWhere((c) => c[0] == category, orElse: () => kotlinCategories.first)[1];
+    final mapped = kotlinCategories.firstWhere(
+      (c) => c[0] == category,
+      orElse: () => kotlinCategories.first,
+    )[1];
     final phone = bizPhone.text.trim().replaceAll(RegExp(r'[ -]'), '');
     if (phone.isNotEmpty && !d.isPhoneValid(phone)) {
       message(context, 'Use 9 digits starting with 7 or 9');
@@ -166,7 +174,9 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
         landmark: landmark.text.trim(),
         latitude: shopPin?.latitude,
         longitude: shopPin?.longitude,
-        ownerName: d.accountName.isNotEmpty ? d.accountName : 'Shop Owner Account',
+        ownerName: d.accountName.isNotEmpty
+            ? d.accountName
+            : 'Shop Owner Account',
         owned: true,
         live: true,
       ),
@@ -238,7 +248,11 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                     const CircleAvatar(
                       radius: 14,
                       backgroundColor: pine,
-                      child: Icon(Icons.location_on_rounded, size: 18, color: gold),
+                      child: Icon(
+                        Icons.location_on_rounded,
+                        size: 18,
+                        color: gold,
+                      ),
                     ),
                     const SizedBox(width: 8),
                     Text(
@@ -351,15 +365,19 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                     const SizedBox(height: 24),
                     Row(
                       children: [
-                        const Icon(
-                          Icons.offline_bolt_outlined,
+                        Icon(
+                          d.online
+                              ? Icons.lock_outline_rounded
+                              : Icons.offline_bolt_outlined,
                           size: 16,
                           color: gold,
                         ),
                         const SizedBox(width: 6),
                         Expanded(
                           child: Text(
-                            t(d, 'offlineModeLabel'),
+                            d.online
+                                ? 'Secure sign-in with Supabase'
+                                : t(d, 'offlineModeLabel'),
                             style: TextStyle(
                               color: paper.withValues(alpha: .65),
                               fontSize: 12,
@@ -380,6 +398,12 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
 
   Widget _signIn(BuildContext context) {
     final d = widget.data;
+    if (d.online) {
+      return _page(
+        title: t(d, 'welcomeTitle'),
+        children: [_AccountForm(d.store!.client)],
+      );
+    }
     final scheme = Theme.of(context).colorScheme;
     return _page(
       title: t(d, 'welcomeTitle'),
@@ -409,7 +433,9 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                   labelText: 'Password',
                   prefixIcon: const Icon(Icons.lock_outline_rounded),
                   suffixIcon: IconButton(
-                    tooltip: passwordVisible ? 'Hide password' : 'Show password',
+                    tooltip: passwordVisible
+                        ? 'Hide password'
+                        : 'Show password',
                     onPressed: () =>
                         setState(() => passwordVisible = !passwordVisible),
                     icon: Icon(
@@ -433,14 +459,20 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
               if (error != null) ...[
                 Text(
                   error!,
-                  style: TextStyle(color: scheme.error, fontWeight: FontWeight.w700),
+                  style: TextStyle(
+                    color: scheme.error,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
                 const SizedBox(height: 8),
               ],
               FilledButton(
                 onPressed: () {
                   if (email.text.trim().isEmpty || password.text.isEmpty) {
-                    setState(() => error = 'Enter your email and password to continue.');
+                    setState(
+                      () =>
+                          error = 'Enter your email and password to continue.',
+                    );
                     return;
                   }
                   setState(() {
@@ -533,7 +565,10 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                       const SizedBox(height: 4),
                       Text(
                         desc,
-                        style: TextStyle(height: 1.45, color: scheme.onSurfaceVariant),
+                        style: TextStyle(
+                          height: 1.45,
+                          color: scheme.onSurfaceVariant,
+                        ),
                       ),
                     ],
                   ),
@@ -560,17 +595,25 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
         card(
           'owner',
           Icons.storefront_outlined,
-          t(d, 'roleOwnerTitle'),
-          t(d, 'roleOwnerDesc'),
+          d.online ? 'Business owner or provider' : t(d, 'roleOwnerTitle'),
+          d.online
+              ? 'List a physical shop or a service, set prices and manage customer reviews.'
+              : t(d, 'roleOwnerDesc'),
         ),
         space,
         FilledButton(
           onPressed: role.isEmpty
               ? null
-              : () => setState(() {
-                  error = null;
-                  step = role == 'owner' ? _Step.owner1 : _Step.customer;
-                }),
+              : () {
+                  if (d.online && role == 'owner') {
+                    d.completeProfile('owner');
+                    return;
+                  }
+                  setState(() {
+                    error = null;
+                    step = role == 'owner' ? _Step.owner1 : _Step.customer;
+                  });
+                },
           child: Text(t(d, 'btnContinue')),
         ),
       ],
@@ -608,47 +651,54 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
           ),
         ),
         space,
-        Panel(
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(Icons.my_location_rounded, color: scheme.primary),
-                  gutter,
-                  Expanded(
-                    child: Text(t(d, 'locationRationaleTitle'), style: strong),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(t(d, 'locationRationaleDesc'), style: const TextStyle(height: 1.5)),
-              space,
-              if (d.locationGranted)
+        if (!d.online)
+          Panel(
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 Row(
                   children: [
-                    Icon(Icons.check_circle_rounded, color: scheme.primary),
+                    Icon(Icons.my_location_rounded, color: scheme.primary),
                     gutter,
-                    const Expanded(
+                    Expanded(
                       child: Text(
-                        'Location permission granted',
+                        t(d, 'locationRationaleTitle'),
                         style: strong,
                       ),
                     ),
                   ],
-                )
-              else
-                FilledButton.tonalIcon(
-                  onPressed: () {
-                    d.locationGranted = true;
-                    d.persist();
-                  },
-                  icon: const Icon(Icons.location_searching_rounded),
-                  label: Text(t(d, 'btnGrantLocation')),
                 ),
-            ],
+                const SizedBox(height: 8),
+                Text(
+                  t(d, 'locationRationaleDesc'),
+                  style: const TextStyle(height: 1.5),
+                ),
+                space,
+                if (d.locationGranted)
+                  Row(
+                    children: [
+                      Icon(Icons.check_circle_rounded, color: scheme.primary),
+                      gutter,
+                      const Expanded(
+                        child: Text(
+                          'Location permission granted',
+                          style: strong,
+                        ),
+                      ),
+                    ],
+                  )
+                else
+                  FilledButton.tonalIcon(
+                    onPressed: () {
+                      d.locationGranted = true;
+                      d.persist();
+                    },
+                    icon: const Icon(Icons.location_searching_rounded),
+                    label: Text(t(d, 'btnGrantLocation')),
+                  ),
+              ],
+            ),
           ),
-        ),
         space,
         FilledButton(
           onPressed: () {
@@ -660,20 +710,15 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
               setState(() => phoneError = t(d, 'phoneValidationErr'));
               return;
             }
-            if (!d.locationGranted) {
+            if (!d.online && !d.locationGranted) {
               message(context, 'Grant location permission to continue.');
               return;
             }
-            d.role = 'customer';
-            d.accountName = custName.text.trim();
-            d.accountPhone = custPhone.text
-                .replaceAll(' ', '')
-                .replaceAll('-', '')
-                .trim();
-            d.profile = d.accountName;
-            d.onboarded = true;
-            d.landingTab = 0;
-            d.persist();
+            d.completeProfile(
+              'customer',
+              name: custName.text.trim(),
+              phone: custPhone.text.replaceAll(RegExp(r'[ -]'), '').trim(),
+            );
           },
           child: Text(t(d, 'btnContinue')),
         ),
@@ -782,7 +827,10 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
             if (bizName.text.trim().isEmpty ||
                 bizAbout.text.trim().isEmpty ||
                 category.isEmpty) {
-              message(context, 'Add a business name, description and category.');
+              message(
+                context,
+                'Add a business name, description and category.',
+              );
               return;
             }
             setState(() => step = _Step.owner2);
