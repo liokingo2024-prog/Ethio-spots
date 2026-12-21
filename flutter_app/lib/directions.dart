@@ -5,10 +5,6 @@ import 'package:http/http.dart' as http;
 
 import 'directory.dart';
 
-extension MapDestination on Spot {
-  MapPoint? get pin => hasPin ? MapPoint(latitude, longitude) : null;
-}
-
 extension on MapPoint {
   String get google => '$latitude,$longitude';
   String get osrm =>

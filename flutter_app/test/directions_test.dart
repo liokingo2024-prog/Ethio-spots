@@ -228,15 +228,20 @@ void main() {
     },
   );
 
-  testWidgets('no fake map when a shop still has the default pin', (t) async {
+  testWidgets('unpinned shop shows an overview without a destination marker', (
+    t,
+  ) async {
     await t.pumpWidget(
       MaterialApp(
         home: Scaffold(body: ShopDirections(shop: unpinned)),
       ),
     );
-    expect(find.byType(MapView), findsNothing);
+    expect(find.byType(MapView), findsOneWidget);
+    expect(t.widget<MapView>(find.byType(MapView)).showPin, isFalse);
+    expect(find.text('Addis Ababa overview'), findsOneWidget);
+    expect(find.byTooltip('My location'), findsOneWidget);
     expect(find.text('Open in Google Maps'), findsOneWidget);
-    expect(find.textContaining('has no map pin'), findsOneWidget);
+    expect(find.text('Show route'), findsNothing);
   });
 
   testWidgets('named chat route fits both markers on a small screen', (

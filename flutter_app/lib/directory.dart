@@ -77,6 +77,43 @@ const searchSuggestions = [
   'Hotel / ሆቴል',
 ];
 
+class MapPoint {
+  final double latitude, longitude;
+  const MapPoint(this.latitude, this.longitude);
+
+  static const cityCenter = MapPoint(9.0192, 38.7525);
+
+  static MapPoint? validated(Object? latitude, Object? longitude) {
+    final lat = double.tryParse('$latitude');
+    final lng = double.tryParse('$longitude');
+    if (lat == null ||
+        lng == null ||
+        !lat.isFinite ||
+        !lng.isFinite ||
+        lat.abs() > 90 ||
+        lng.abs() > 180) {
+      return null;
+    }
+    return MapPoint(lat, lng);
+  }
+
+  String get label =>
+      "${latitude.abs().toStringAsFixed(4)}° ${latitude < 0 ? 'S' : 'N'}, "
+      "${longitude.abs().toStringAsFixed(4)}° ${longitude < 0 ? 'W' : 'E'}";
+
+  double distanceKm(Spot shop) {
+    const rad = math.pi / 180;
+    final dy = (shop.latitude - latitude) * rad;
+    final dx = (shop.longitude - longitude) * rad;
+    final h =
+        math.pow(math.sin(dy / 2), 2) +
+        math.cos(latitude * rad) *
+            math.cos(shop.latitude * rad) *
+            math.pow(math.sin(dx / 2), 2);
+    return 12742 * math.asin(math.sqrt(h.clamp(0, 1)));
+  }
+}
+
 class Spot {
   Spot(
     this.id,
@@ -95,10 +132,10 @@ class Spot {
     this.hours = standardHours,
     this.payments = const [],
     this.landmark = '',
-    this.latitude = 9.0192,
-    this.longitude = 38.7525,
+    double? latitude,
+    double? longitude,
     this.ownerName = '',
-  });
+  }) : _pin = MapPoint.validated(latitude, longitude);
   final String id,
       name,
       category,
@@ -115,12 +152,12 @@ class Spot {
   final List<String> hours;
   final List<String> payments;
   final String landmark;
-  final double latitude, longitude;
+  MapPoint? _pin;
+  MapPoint? get pin => _pin;
+  bool get hasPin => _pin != null;
+  double get latitude => (_pin ?? MapPoint.cityCenter).latitude;
+  double get longitude => (_pin ?? MapPoint.cityCenter).longitude;
   final String ownerName;
-
-  // The editor starts at the city center until a shop pin is chosen.
-  bool get hasPin => (latitude != 9.0192 || longitude != 38.7525) &&
-      latitude.abs() <= 90 && longitude.abs() <= 180;
 
   String get address => landmark.isEmpty
       ? '$area, Addis Ababa, Ethiopia'
@@ -143,31 +180,51 @@ class Spot {
     'hours': hours,
     'payments': payments,
     'landmark': landmark,
-    'latitude': latitude,
-    'longitude': longitude,
+    'hasPin': hasPin,
+    'latitude': pin?.latitude,
+    'longitude': pin?.longitude,
     'ownerName': ownerName,
   };
-  factory Spot.fromJson(Map<String, dynamic> m) => Spot(
-    m['id'],
-    m['name'],
-    m['category'],
-    m['area'],
-    m['about'],
-    m['photo'],
-    stars: (m['stars'] ?? 0).toDouble(),
-    owned: m['owned'] ?? false,
-    live: m['live'] ?? true,
-    phone: m['phone'] ?? '',
-    telegram: m['telegram'] ?? '',
-    whatsapp: m['whatsapp'] ?? '',
-    image: m['image'] ?? '',
-    hours: List<String>.from(m['hours'] ?? standardHours),
-    payments: List<String>.from(m['payments'] ?? const []),
-    landmark: m['landmark'] ?? '',
-    latitude: (m['latitude'] ?? 9.0192).toDouble(),
-    longitude: (m['longitude'] ?? 38.7525).toDouble(),
-    ownerName: m['ownerName'] ?? '',
-  );
+  factory Spot.fromJson(Map<String, dynamic> m, {Spot? sample}) {
+    var pin = MapPoint.validated(m['latitude'], m['longitude']);
+    if (m['hasPin'] == false) {
+      pin = null;
+    } else if (m['hasPin'] == null) {
+      // Legacy records predate coordinates or use the initial map center as
+      // a placeholder. Only restore known pins for matching sample listings.
+      if (pin?.latitude == MapPoint.cityCenter.latitude &&
+          pin?.longitude == MapPoint.cityCenter.longitude) {
+        pin = null;
+      }
+      if (sample != null &&
+          sample.id == m['id'] &&
+          sample.name == m['name'] &&
+          sample.area == m['area']) {
+        pin ??= sample.pin;
+      }
+    }
+    return Spot(
+      m['id'],
+      m['name'],
+      m['category'],
+      m['area'],
+      m['about'],
+      m['photo'],
+      stars: (m['stars'] ?? 0).toDouble(),
+      owned: m['owned'] ?? false,
+      live: m['live'] ?? true,
+      phone: m['phone'] ?? '',
+      telegram: m['telegram'] ?? '',
+      whatsapp: m['whatsapp'] ?? '',
+      image: m['image'] ?? '',
+      hours: List<String>.from(m['hours'] ?? standardHours),
+      payments: List<String>.from(m['payments'] ?? const []),
+      landmark: m['landmark'] ?? '',
+      latitude: pin?.latitude,
+      longitude: pin?.longitude,
+      ownerName: m['ownerName'] ?? '',
+    );
+  }
 }
 
 class Review {
@@ -471,11 +528,15 @@ class Directory extends ChangeNotifier {
   }
 
   Directory(this.prefs, {Embeddings? model, AiApi? api})
-    : _model = model, api = api ?? AiApi() {
+    : _model = model,
+      api = api ?? AiApi() {
     final raw = prefs.getString('directory.v1');
     if (raw == null) return;
     final data = jsonDecode(raw);
-    spots = [for (final s in data['spots']) Spot.fromJson(s)];
+    final samples = {for (final s in spots) s.id: s};
+    spots = [
+      for (final s in data['spots']) Spot.fromJson(s, sample: samples[s['id']]),
+    ];
     reviews = [for (final r in data['reviews']) Review.fromJson(r)];
     saved = Set<String>.from(data['saved']);
     views = Map<String, int>.from(data['views']);
@@ -503,7 +564,14 @@ class Directory extends ChangeNotifier {
 
   bool isPhoneValid(String phone) {
     final clean = phone.trim().replaceAll(' ', '').replaceAll('-', '');
-    return clean.length == 9 && (clean.startsWith('9') || clean.startsWith('7'));
+    return clean.length == 9 &&
+        (clean.startsWith('9') || clean.startsWith('7'));
+  }
+
+  void setShopPin(Spot shop, MapPoint pin) {
+    if (!shop.owned || !spots.contains(shop)) return;
+    shop._pin = pin;
+    persist();
   }
 
   void bookmark(Spot s) {

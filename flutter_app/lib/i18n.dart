@@ -199,14 +199,14 @@ const appStrings = <String, List<String>>{
     "Iddoo keessan maappii irratti agarsiisaa fi lakkoofsota garaa waliin hidhaa.",
   ],
   'mapTitle': [
-    "Addis Ababa Map Pinpoint (9.0192, 38.7525)",
-    "የአዲስ አበባ ካርታ ማሳያ (9.0192, 38.7525)",
-    "Finfinnee Maappii Iddoo Pinpoint (9.0192, 38.7525)",
+    "Shop location",
+    "የሱቅ አድራሻ",
+    "Iddoo suuqii",
   ],
   'mapDesc': [
-    "Focal coordinates centered on Addis Ababa, Ethiopia",
-    "ካርታው አዲስ አበባ ገርጂ/መለስተኛ ማዕከል ላይ ያተኩራል",
-    "Iddoo maappii Finfinnee Garii irratti xiyyeeffata",
+    "Tap the map or use My location to set your shop pin.",
+    "የሱቅዎን ቦታ ለማመልከት ካርታውን ይንኩ ወይም My location ይጠቀሙ።",
+    "Bakka suuqii keessanii agarsiisuuf kaartaa tuqaa ykn My location fayyadamaa.",
   ],
   'landmarkLabel': [
     "Nearby Visual Landmarks / References",

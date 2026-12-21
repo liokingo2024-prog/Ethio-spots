@@ -29,6 +29,9 @@ class MapView extends StatefulWidget {
   final MapPoint? start;
   final List<MapPoint> road;
   final ValueChanged<MapPoint>? onPick;
+  final ValueChanged<MapPoint>? onMyLocation;
+  final bool showPin;
+  final bool personalPin;
   const MapView({
     super.key,
     required this.latitude,
@@ -40,6 +43,9 @@ class MapView extends StatefulWidget {
     this.fullScreen = false,
     this.routeButton,
     this.onPick,
+    this.onMyLocation,
+    this.showPin = true,
+    this.personalPin = false,
     this.start,
     this.road = const [],
   });
@@ -55,6 +61,79 @@ class _MapViewState extends State<MapView> {
   late int _zoom = widget.zoom.clamp(3, 18).toInt();
   int _pinchBaseZoom = 14;
   Size? _fitted;
+  bool locating = false;
+  int _selection = 0;
+
+  Future<void> _locate() async {
+    if (locating) return;
+    final selection = _selection;
+    setState(() => locating = true);
+    String? error;
+    try {
+      // Browser geolocation prompts on the first call, including on browsers
+      // without the separate Permissions API.
+      if (!kIsWeb) {
+        if (!await Geolocator.isLocationServiceEnabled()) {
+          throw const LocationServiceDisabledException();
+        }
+        var permission = await Geolocator.checkPermission();
+        if (permission == LocationPermission.denied) {
+          permission = await Geolocator.requestPermission();
+        }
+        if (permission == LocationPermission.denied ||
+            permission == LocationPermission.deniedForever) {
+          throw const PermissionDeniedException(null);
+        }
+      }
+      const limit = Duration(seconds: 15);
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: limit,
+        ),
+      ).timeout(limit);
+      final point = MapPoint.validated(position.latitude, position.longitude);
+      if (point == null) throw const FormatException();
+      if (!mounted ||
+          selection != _selection ||
+          ModalRoute.of(context)?.isCurrent == false) {
+        return;
+      }
+      setState(() {
+        _fitted = null;
+        _lat = point.latitude;
+        _lng = point.longitude;
+        _zoom = 16;
+      });
+      (widget.onMyLocation ?? widget.onPick)?.call(point);
+    } on PermissionDeniedException {
+      error = 'Allow location access in settings or choose a pin manually.';
+    } on LocationServiceDisabledException {
+      error = 'Turn on location services or choose a pin manually.';
+    } on TimeoutException {
+      error = 'Location timed out. Try again or choose a pin manually.';
+    } catch (_) {
+      error = 'Location unavailable. Try again or choose a pin manually.';
+    } finally {
+      if (mounted) {
+        setState(() => locating = false);
+        if (error != null &&
+            selection == _selection &&
+            ModalRoute.of(context)?.isCurrent != false) {
+          message(context, error);
+        }
+      }
+    }
+  }
+
+  void _pick(MapPoint point) {
+    _selection++;
+    setState(() {
+      _lat = point.latitude;
+      _lng = point.longitude;
+    });
+    widget.onPick?.call(point);
+  }
 
   // Fit the entire road, including detours. Leave room for the controls on
   // the right and the attribution below. Keep manual pans until refitted.
@@ -90,6 +169,7 @@ class _MapViewState extends State<MapView> {
   @override
   void didUpdateWidget(covariant MapView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.zoom != widget.zoom) _zoom = widget.zoom;
     if (oldWidget.start?.latitude != widget.start?.latitude ||
         oldWidget.start?.longitude != widget.start?.longitude ||
         oldWidget.road != widget.road ||
@@ -239,17 +319,18 @@ class _MapViewState extends State<MapView> {
                             _panBy(d.focalPointDelta);
                           }
                         });
+                        if (widget.pickable &&
+                            d.focalPointDelta != Offset.zero) {
+                          _selection++;
+                          widget.onPick?.call(MapPoint(_lat, _lng));
+                        }
                       },
                       onTapUp: widget.pickable
                           ? (d) {
                               final point = _fromPixel(
                                 origin + d.localPosition,
                               );
-                              setState(() {
-                                _lat = point.latitude;
-                                _lng = point.longitude;
-                              });
-                              widget.onPick?.call(point);
+                              _pick(point);
                             }
                           : null,
                       child: ColoredBox(
@@ -272,7 +353,9 @@ class _MapViewState extends State<MapView> {
                     ),
                     _routePin(start, 'A', _startColor),
                     _routePin(marker, 'B', pine),
-                  ] else if (showMarker)
+                  ] else if (showMarker && widget.personalPin)
+                    _routePin(marker, 'A', _startColor)
+                  else if (showMarker && widget.showPin)
                     Positioned(
                       left: marker.dx - 23,
                       top: marker.dy - 46,
@@ -331,6 +414,31 @@ class _MapViewState extends State<MapView> {
                           'Zoom out',
                           () => _zoomBy(-1),
                         ),
+                        if (widget.onMyLocation != null || widget.pickable) ...[
+                          const SizedBox(height: 6),
+                          Material(
+                            color: scheme.surface,
+                            shape: const CircleBorder(),
+                            elevation: 2,
+                            child: IconButton(
+                              tooltip: 'My location',
+                              visualDensity: VisualDensity.compact,
+                              color: scheme.primary,
+                              onPressed: locating ? null : _locate,
+                              icon: locating
+                                  ? const SizedBox.square(
+                                      dimension: 19,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Icon(
+                                      Icons.my_location_rounded,
+                                      size: 21,
+                                    ),
+                            ),
+                          ),
+                        ],
                         if (start != null) ...[
                           const SizedBox(height: 6),
                           _control(
@@ -456,7 +564,7 @@ class _MapPickerPageState extends State<MapPickerPage> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      '${lat.toStringAsFixed(4)}° N, ${lng.toStringAsFixed(4)}° E',
+                      MapPoint(lat, lng).label,
                       style: strong.copyWith(fontSize: 13),
                     ),
                   ),

@@ -280,8 +280,8 @@ class _EditorState extends State<Editor> {
       ? draft.category
       : old?.category ?? categories.first;
   late String photo = old?.image ?? '';
-  late double latitude = old?.latitude ?? 9.0192;
-  late double longitude = old?.longitude ?? 38.7525;
+  late MapPoint? shopPin = old?.pin;
+  MapPoint get mapCenter => shopPin ?? MapPoint.cityCenter;
   late List<String> hours = List.of(old?.hours ?? standardHours);
   late final Set<String> payments = {
     ...(draft.payments ?? old?.payments ?? ['Telebirr', 'CBE Birr', 'Cash']),
@@ -387,8 +387,8 @@ class _EditorState extends State<Editor> {
       whatsapp: values['WhatsApp (optional)']!,
       hours: hours,
       payments: paymentOptions.where(payments.contains).toList(),
-      latitude: latitude,
-      longitude: longitude,
+      latitude: shopPin?.latitude,
+      longitude: shopPin?.longitude,
       ownerName: old != null && old!.ownerName.isNotEmpty
           ? old!.ownerName
           : (d.accountName.isNotEmpty ? d.accountName : 'Shop Owner Account'),
@@ -471,20 +471,18 @@ class _EditorState extends State<Editor> {
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.location_on_outlined),
             title: const Text('Shop location', style: strong),
-            subtitle: Text(
-              '${latitude.toStringAsFixed(4)}°, ${longitude.toStringAsFixed(4)}°',
-            ),
+            subtitle: Text(shopPin?.label ?? 'Choose a shop pin'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () async {
               final picked = await open<MapPoint>(
                 context,
-                MapPickerPage(latitude: latitude, longitude: longitude),
+                MapPickerPage(
+                  latitude: mapCenter.latitude,
+                  longitude: mapCenter.longitude,
+                ),
               );
               if (picked != null && mounted) {
-                setState(() {
-                  latitude = picked.latitude;
-                  longitude = picked.longitude;
-                });
+                setState(() => shopPin = picked);
               }
             },
           ),

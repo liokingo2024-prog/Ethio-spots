@@ -8,6 +8,7 @@ class ShopDirections extends StatefulWidget {
   final MapPoint? origin;
   final ValueChanged<MapPoint>? onPick;
   final bool details;
+  final ValueChanged<MapPoint>? onSetShopPin;
 
   const ShopDirections({
     super.key,
@@ -16,6 +17,7 @@ class ShopDirections extends StatefulWidget {
     this.origin,
     this.onPick,
     this.details = false,
+    this.onSetShopPin,
   });
 
   @override
@@ -61,6 +63,7 @@ class _ShopDirectionsState extends State<ShopDirections>
   }
 
   MapPoint? picked;
+  bool usingDevice = false;
   DrivingRoute? route;
   bool loading = false, failed = false;
   int request = 0;
@@ -81,8 +84,18 @@ class _ShopDirectionsState extends State<ShopDirections>
         oldWidget.from != widget.from ||
         (widget.from == null && oldWidget.origin != widget.origin)) {
       picked = null;
+      usingDevice = false;
       resetRoute();
     }
+  }
+
+  Future<void> setShopPin() async {
+    final center = start ?? MapPoint.cityCenter;
+    final pin = await open<MapPoint>(
+      context,
+      MapPickerPage(latitude: center.latitude, longitude: center.longitude),
+    );
+    if (mounted && pin != null) widget.onSetShopPin?.call(pin);
   }
 
   Future<void> chooseStart({bool forRoute = false}) async {
@@ -96,7 +109,9 @@ class _ShopDirectionsState extends State<ShopDirections>
       ),
     );
     if (pin == null || !mounted) return;
+    usingDevice = false;
     if (widget.from == null && widget.onPick != null) {
+      picked = null;
       widget.onPick!(pin);
       // The parent chat supplies its updated starting point on rebuild.
       await WidgetsBinding.instance.endOfFrame;
@@ -171,6 +186,7 @@ class _ShopDirectionsState extends State<ShopDirections>
     final shop = widget.shop;
     final from = picked == null ? widget.from : null;
     final pin = start;
+    final mapCenter = shop.pin ?? pin ?? MapPoint.cityCenter;
     final km = shop.hasPin ? pin?.distanceKm(shop) : null;
     final same = km != null && km < .001;
     final theme = Theme.of(context);
@@ -189,50 +205,65 @@ class _ShopDirectionsState extends State<ShopDirections>
 
     Widget map(bool expanded) => MapView(
       key: mapKey,
-      latitude: shop.latitude,
-      longitude: shop.longitude,
-      height: expanded ? double.infinity : 228,
-      zoom: 15,
-      start: same ? null : pin,
+      latitude: mapCenter.latitude,
+      longitude: mapCenter.longitude,
+      height: expanded ? double.infinity : 264,
+      zoom: shop.hasPin || pin != null ? 15 : 11,
+      showPin: shop.hasPin,
+      personalPin: !shop.hasPin && pin != null,
+      onMyLocation: (point) => setState(() {
+        picked = point;
+        usingDevice = true;
+        resetRoute();
+      }),
+      start: !shop.hasPin || same ? null : pin,
       road: trip?.points ?? const [],
       fullScreen: expanded,
       onToggleFullScreen: toggleFullScreen,
-      routeButton: FilledButton.icon(
-        style: FilledButton.styleFrom(
-          backgroundColor: pine,
-          foregroundColor: Colors.white,
-          disabledBackgroundColor: pine,
-          disabledForegroundColor: Colors.white,
-          elevation: 3,
-          minimumSize: const Size(0, 40),
-          padding: const EdgeInsets.symmetric(horizontal: 13),
-        ),
-        icon: loading
-            ? const SizedBox.square(
-                dimension: 16,
-                child: CircularProgressIndicator(
-                  color: Colors.white,
-                  strokeWidth: 2,
-                ),
-              )
-            : const Icon(Icons.route_rounded, size: 19),
-        label: Text(
-          loading
-              ? 'Finding…'
-              : trip != null
-              ? 'Change start'
-              : failed
-              ? 'Retry route'
-              : 'Show route',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        onPressed: loading
-            ? null
-            : pin == null || same || trip != null
-            ? () => chooseStart(forRoute: true)
-            : drive,
-      ),
+      routeButton: !shop.hasPin
+          ? widget.onSetShopPin == null
+                ? null
+                : FilledButton.icon(
+                    onPressed: setShopPin,
+                    icon: const Icon(Icons.add_location_alt_outlined, size: 19),
+                    label: const Text('Set shop pin'),
+                  )
+          : FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: pine,
+                foregroundColor: Colors.white,
+                disabledBackgroundColor: pine,
+                disabledForegroundColor: Colors.white,
+                elevation: 3,
+                minimumSize: const Size(0, 40),
+                padding: const EdgeInsets.symmetric(horizontal: 13),
+              ),
+              icon: loading
+                  ? const SizedBox.square(
+                      dimension: 16,
+                      child: CircularProgressIndicator(
+                        color: Colors.white,
+                        strokeWidth: 2,
+                      ),
+                    )
+                  : const Icon(Icons.route_rounded, size: 19),
+              label: Text(
+                loading
+                    ? 'Finding…'
+                    : trip != null
+                    ? 'Change start'
+                    : failed
+                    ? 'Retry route'
+                    : 'Show route',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              onPressed: loading
+                  ? null
+                  : pin == null || same || trip != null
+                  ? () => chooseStart(forRoute: true)
+                  : drive,
+            ),
     );
 
     Widget expandedMap(BuildContext context) => Positioned.fill(
@@ -255,7 +286,11 @@ class _ShopDirectionsState extends State<ShopDirections>
                       style: strong,
                     ),
                     subtitle: Text(
-                      failed
+                      !shop.hasPin
+                          ? (pin == null
+                                ? 'Addis Ababa overview · Shop pin missing'
+                                : 'Starting point only · Shop pin missing')
+                          : failed
                           ? 'Driving route unavailable. $summary'
                           : trip == null && pin != null && !same
                           ? '$summary\nRouting shares both pins with OSRM.'
@@ -294,28 +329,41 @@ class _ShopDirectionsState extends State<ShopDirections>
         if (shop.hasPin) ...[
           stop(
             'A',
-            from?.name ?? (pin == null ? 'Choose starting point' : 'Your pin'),
+            usingDevice
+                ? 'My location'
+                : from?.name ??
+                      (pin == null ? 'Choose starting point' : 'Your pin'),
             _startColor,
             editable: true,
           ),
           stop('B', shop.name, pine),
           const SizedBox(height: 12),
-          OverlayPortal(
-            controller: fullScreen,
-            overlayChildBuilder: expandedMap,
-            child: fullScreen.isShowing
-                ? const SizedBox(height: 228)
-                : ClipRRect(
-                    borderRadius: BorderRadius.circular(16),
-                    child: map(false),
-                  ),
+        ] else ...[
+          const SizedBox(height: 8),
+          Text(
+            pin == null
+                ? 'Addis Ababa overview'
+                : usingDevice
+                ? 'A · My location'
+                : 'A · Starting point',
+            style: strong,
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
+        ],
+        OverlayPortal(
+          controller: fullScreen,
+          overlayChildBuilder: expandedMap,
+          child: fullScreen.isShowing
+              ? const SizedBox(height: 264)
+              : ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: map(false),
+                ),
+        ),
+        const SizedBox(height: 10),
+        if (shop.hasPin) ...[
           if (widget.details && pin == null)
-            Text(
-              '${shop.latitude.toStringAsFixed(4)}° N, ${shop.longitude.toStringAsFixed(4)}° E',
-              style: strong.copyWith(fontSize: 12),
-            ),
+            Text(shop.pin!.label, style: strong.copyWith(fontSize: 12)),
           if (pin == null)
             Text(
               from == null
@@ -360,11 +408,8 @@ class _ShopDirectionsState extends State<ShopDirections>
             ),
           ],
         ] else ...[
-          const SizedBox(height: 8),
-          if (from != null || pin != null)
-            Text('From ${from?.name ?? "your pin"}', style: strong),
           Text(
-            '${shop.name} has no map pin. Google Maps can look up the address.',
+            'The shop’s exact location is missing. Google Maps can look up its address.',
           ),
         ],
         const SizedBox(height: 10),

@@ -33,7 +33,8 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   String phoneError = '';
   String category = '';
   String photo = '';
-  double mapLat = 9.0192, mapLng = 38.7525;
+  MapPoint? shopPin;
+  MapPoint get mapCenter => shopPin ?? MapPoint.cityCenter;
   bool payTelebirr = true, payCbeBirr = true, payMPesa = false, payCash = true;
 
   final email = TextEditingController();
@@ -163,8 +164,8 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
         ],
         payments: selectedPayments,
         landmark: landmark.text.trim(),
-        latitude: mapLat,
-        longitude: mapLng,
+        latitude: shopPin?.latitude,
+        longitude: shopPin?.longitude,
         ownerName: d.accountName.isNotEmpty ? d.accountName : 'Shop Owner Account',
         owned: true,
         live: true,
@@ -951,15 +952,13 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
             ),
           ),
           child: MapView(
-            latitude: mapLat,
-            longitude: mapLng,
+            latitude: mapCenter.latitude,
+            longitude: mapCenter.longitude,
             height: 260,
             zoom: 13,
             pickable: true,
-            onPick: (p) => setState(() {
-              mapLat = p.latitude;
-              mapLng = p.longitude;
-            }),
+            showPin: shopPin != null,
+            onPick: (p) => setState(() => shopPin = p),
           ),
         ),
         const SizedBox(height: 10),
@@ -969,16 +968,11 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
             const SizedBox(width: 6),
             Expanded(
               child: Text(
-                '${mapLat.toStringAsFixed(4)}° N, ${mapLng.toStringAsFixed(4)}° E',
+                shopPin?.label ?? t(d, 'mapDesc'),
                 style: strong.copyWith(fontSize: 12, color: scheme.primary),
               ),
             ),
           ],
-        ),
-        const SizedBox(height: 4),
-        Text(
-          t(d, 'mapDesc'),
-          style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
         ),
         space,
         TextField(

@@ -1,22 +1,5 @@
 part of 'directory.dart';
 
-class MapPoint {
-  final double latitude, longitude;
-  const MapPoint(this.latitude, this.longitude);
-
-  double distanceKm(Spot shop) {
-    const rad = math.pi / 180;
-    final dy = (shop.latitude - latitude) * rad;
-    final dx = (shop.longitude - longitude) * rad;
-    final h =
-        math.pow(math.sin(dy / 2), 2) +
-        math.cos(latitude * rad) *
-            math.cos(shop.latitude * rad) *
-            math.pow(math.sin(dx / 2), 2);
-    return 12742 * math.asin(math.sqrt(h.clamp(0, 1)));
-  }
-}
-
 sealed class ChatProposal {}
 
 class ShopProposal extends ChatProposal {

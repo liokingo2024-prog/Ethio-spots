@@ -369,7 +369,15 @@ class Details extends StatelessWidget {
                       ]),
                       _ReviewSection(d: d, s: s),
                       PageList([
-                        Panel(ShopDirections(shop: s, details: true)),
+                        Panel(
+                          ShopDirections(
+                            shop: s,
+                            details: true,
+                            onSetShopPin: s.owned
+                                ? (point) => d.setShopPin(s, point)
+                                : null,
+                          ),
+                        ),
                         Panel(
                           Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,

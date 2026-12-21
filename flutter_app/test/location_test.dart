@@ -1,0 +1,207 @@
+import 'dart:convert';
+
+import 'package:ethio_spots/directory.dart';
+import 'package:ethio_spots/main.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _Location extends GeolocatorPlatform {
+  bool denied = false;
+  int requests = 0;
+
+  @override
+  Future<bool> isLocationServiceEnabled() async => true;
+
+  @override
+  Future<LocationPermission> checkPermission() async =>
+      LocationPermission.denied;
+
+  @override
+  Future<LocationPermission> requestPermission() async {
+    requests++;
+    return denied
+        ? LocationPermission.deniedForever
+        : LocationPermission.whileInUse;
+  }
+
+  @override
+  Future<Position> getCurrentPosition({
+    LocationSettings? locationSettings,
+  }) async => Position(
+    longitude: 38.78,
+    latitude: 9.03,
+    timestamp: DateTime(2026),
+    accuracy: 5,
+    altitude: 0,
+    altitudeAccuracy: 0,
+    heading: 0,
+    headingAccuracy: 0,
+    speed: 0,
+    speedAccuracy: 0,
+  );
+}
+
+Future<void> tap(WidgetTester t, Finder finder) async {
+  if (finder.hitTestable().evaluate().isEmpty) {
+    await Scrollable.ensureVisible(t.element(finder), alignment: .5);
+  }
+  await t.pumpAndSettle();
+  await t.tap(finder);
+  await t.pumpAndSettle();
+}
+
+void main() {
+  late _Location gps;
+  late Directory d;
+  setUp(() async {
+    final previous = GeolocatorPlatform.instance;
+    GeolocatorPlatform.instance = gps = _Location();
+    addTearDown(() => GeolocatorPlatform.instance = previous);
+    SharedPreferences.setMockInitialValues({});
+    d = Directory(await SharedPreferences.getInstance());
+  });
+
+  test(
+    'restore old sample pins without overwriting edits or guessing unknown positions',
+    () async {
+      final old = d.spots
+          .take(4)
+          .map(
+            (shop) => shop.toJson()
+              ..remove('hasPin')
+              ..remove('latitude')
+              ..remove('longitude'),
+          )
+          .toList();
+      old[1].addAll({'latitude': 9.0192, 'longitude': 38.7525});
+      old[2].addAll({'latitude': '9.01', 'longitude': '38.71'});
+      old[3]['name'] = 'My shop';
+      await d.prefs.setString(
+        'directory.v1',
+        jsonEncode({
+          'spots': old,
+          'views': {'entoto': 7},
+          'saved': ['entoto'],
+          'reviews': [],
+        }),
+      );
+      final restored = Directory(d.prefs);
+      expect(restored.spots[0].latitude, 9.0815);
+      expect(restored.spots[1].latitude, 9.034);
+      expect(restored.spots[2].longitude, 38.71);
+      expect(restored.spots[3].hasPin, isFalse);
+      expect(restored.saved, contains('entoto'));
+      expect(restored.views['entoto'], 7);
+      await restored.persist();
+      expect(Directory(d.prefs).spots.first.hasPin, isTrue);
+    },
+  );
+
+  testWidgets(
+    'save an explicit city-center pin from Location and restore on reload',
+    (t) async {
+      final s = d.shops.firstWhere((s) => !s.hasPin);
+      await t.pumpWidget(MaterialApp(home: Details(d, s)));
+      await t.pumpAndSettle();
+      await tap(t, find.text('Location'));
+      expect(find.byType(MapView), findsOneWidget);
+      expect(gps.requests, 0);
+      await tap(t, find.text('Set shop pin'));
+      await tap(t, find.text('Save pin'));
+      expect(find.text('Show route'), findsOneWidget);
+      final saved = Directory(
+        d.prefs,
+      ).spots.firstWhere((spot) => spot.id == s.id);
+      expect(saved.hasPin, isTrue);
+      expect(saved.pin!.latitude, MapPoint.cityCenter.latitude);
+      expect(saved.pin!.longitude, MapPoint.cityCenter.longitude);
+    },
+  );
+
+  testWidgets(
+    'My location in Studio saves a new shop and renders its pin after reload',
+    (t) async {
+      await t.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => open(context, Editor(d)),
+                child: const Text('New'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tap(t, find.text('New'));
+      final fields = find.byType(TextFormField);
+      for (final entry in [
+        'Cafe',
+        'Local coffee',
+        'Bole',
+        '911222333',
+      ].indexed) {
+        await t.enterText(fields.at(entry.$1), entry.$2);
+      }
+      await tap(t, find.text('Shop location'));
+      expect(gps.requests, 0);
+      await tap(t, find.byTooltip('My location'));
+      expect(gps.requests, 1);
+      expect(find.text('9.0300° N, 38.7800° E'), findsOneWidget);
+      await tap(t, find.text('Save pin'));
+      await tap(t, find.text('Save shop'));
+      final saved = Directory(d.prefs);
+      final s = saved.spots.last;
+      expect(s.name, 'Cafe');
+      expect(s.pin!.latitude, 9.03);
+      expect(s.pin!.longitude, 38.78);
+      await t.pumpWidget(
+        MaterialApp(key: UniqueKey(), home: Details(saved, s)),
+      );
+      await t.pumpAndSettle();
+      await tap(t, find.text('Location'));
+      expect(find.text('9.0300° N, 38.7800° E'), findsOneWidget);
+      expect(find.text('Show route'), findsOneWidget);
+      expect(gps.requests, 1);
+    },
+  );
+
+  testWidgets(
+    'device pin is a temporary origin and never moves the destination',
+    (t) async {
+      final s = d.spots.first;
+      await t.pumpWidget(MaterialApp(home: Details(d, s)));
+      await t.pumpAndSettle();
+      await tap(t, find.text('Location'));
+      await tap(t, find.byTooltip('Full screen'));
+      await tap(t, find.byTooltip('My location'));
+      await tap(t, find.byTooltip('Exit full screen'));
+      final map = t.widget<MapView>(find.byType(MapView));
+      expect(map.start!.latitude, 9.03);
+      expect(map.latitude, 9.0815);
+      expect(map.road, isEmpty);
+      expect(s.pin!.latitude, 9.0815);
+      expect(find.text('My location'), findsOneWidget);
+      expect(find.text('Show route'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'denied GPS leaves the manual picker usable and panning updates the pin',
+    (t) async {
+      gps.denied = true;
+      await t.pumpWidget(
+        const MaterialApp(home: MapPickerPage(latitude: 9, longitude: 38)),
+      );
+      await t.pumpAndSettle();
+      await tap(t, find.byTooltip('My location'));
+      expect(find.textContaining('Allow location access'), findsOneWidget);
+      expect(t.widget<MapView>(find.byType(MapView)).longitude, 38);
+      await t.drag(find.byType(MapView), const Offset(80, 0));
+      await t.pumpAndSettle();
+      expect(t.widget<MapView>(find.byType(MapView)).longitude, lessThan(38));
+    },
+  );
+}

@@ -476,18 +476,17 @@ void main() {
     await start(t);
     await press(t, find.text('Studio'));
     await press(t, find.text('Add shop'));
-    expect(find.text('9.0192°, 38.7525°'), findsOneWidget);
+    expect(find.text('Choose a shop pin'), findsOneWidget);
     await press(t, find.text('Shop location'));
     final map = find.byType(MapView);
     expect(map, findsOneWidget);
     await t.tapAt(t.getRect(map).center + const Offset(-60, -40));
     await t.pumpAndSettle();
     final shown = t.widget<Text>(find.textContaining('° N').last).data!;
-    final latText = shown.split('°')[0];
-    final lngText = shown.split(', ')[1].split('°')[0];
+    expect(shown, isNot(MapPoint.cityCenter.label));
     await press(t, find.text('Save pin'));
-    expect(find.text('9.0192°, 38.7525°'), findsNothing);
-    expect(find.text('$latText°, $lngText°'), findsOneWidget);
+    expect(find.text('Choose a shop pin'), findsNothing);
+    expect(find.text(shown), findsOneWidget);
   });
   testWidgets('Shop detail location tab shows the map and pin coordinates', (
     t,
