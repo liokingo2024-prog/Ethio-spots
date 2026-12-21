@@ -31,6 +31,81 @@ final museum = Spot(
 final unpinned = Spot('shop', 'Tea & Coffee', 'Coffee', 'Bole', '', 0);
 
 void main() {
+  testWidgets(
+    'Location map expands, routes from a new pin and exits with Back',
+    (t) async {
+      t.view.physicalSize = const Size(360, 740);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.resetPhysicalSize);
+      addTearDown(t.view.resetDevicePixelRatio);
+      await t.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ListView(
+              children: [ShopDirections(shop: coffee, details: true)],
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      final map = find.byType(MapView);
+      final size = t.getSize(map);
+      final state = t.state(map);
+      expect(
+        find.descendant(of: map, matching: find.text('Show route')),
+        findsOneWidget,
+      );
+      await t.tap(find.byTooltip('Full screen'));
+      await t.pumpAndSettle();
+      expect(t.getSize(map).height, greaterThan(size.height * 2));
+      expect(t.state(map), same(state));
+      expect(find.byTooltip('Exit full screen'), findsOneWidget);
+      await t.tap(find.text('Show route'));
+      await t.pumpAndSettle();
+      expect(find.text('Starting point'), findsOneWidget);
+      expect(find.textContaining('both pins with OSRM'), findsOneWidget);
+      await t.tapAt(t.getRect(map).center + const Offset(50, 40));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Show route'));
+      await t.pumpAndSettle();
+      final start = t.widget<MapView>(map).start;
+      expect(start, isNotNull);
+      expect(find.byTooltip('Fit route'), findsOneWidget);
+      expect(find.text('Retry route'), findsOneWidget);
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(t.getSize(map), size);
+      expect(t.widget<MapView>(map).start, same(start));
+      expect(find.text('Open in Google Maps'), findsOneWidget);
+      await t.tap(find.byTooltip('Full screen'));
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Exit full screen'));
+      await t.pumpAndSettle();
+      expect(t.state(map), same(state));
+    },
+  );
+
+  testWidgets(
+    'map route button uses a known start without opening the picker',
+    (t) async {
+      await t.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ListView(
+              children: [ShopDirections(shop: coffee, from: museum)],
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.text('Show route'));
+      await t.pumpAndSettle();
+      expect(find.byType(MapPickerPage), findsNothing);
+      expect(find.text('Retry route'), findsOneWidget);
+      expect(find.text('Open in Google Maps'), findsOneWidget);
+    },
+  );
+
   test('Google Maps gets the right endpoints and address fallback', () {
     final uri = googleDirections(coffee, from: museum);
     expect(uri.host, 'www.google.com');

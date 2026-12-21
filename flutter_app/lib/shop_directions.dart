@@ -25,7 +25,40 @@ class ShopDirections extends StatefulWidget {
 class _ShopDirectionsState extends State<ShopDirections>
     with AutomaticKeepAliveClientMixin {
   @override
-  bool get wantKeepAlive => loading || picked != null || route != null;
+  bool get wantKeepAlive =>
+      fullScreen.isShowing || loading || picked != null || route != null;
+
+  final fullScreen = OverlayPortalController();
+  final mapKey = GlobalKey();
+  LocalHistoryEntry? history;
+
+  // Use the same map and route state in both sizes. System back dismisses
+  // the full screen map before leaving the chat or shop page.
+  void toggleFullScreen() {
+    if (fullScreen.isShowing) {
+      history?.remove();
+      return;
+    }
+    history = LocalHistoryEntry(
+      onRemove: () {
+        if (history == null) return;
+        history = null;
+        setState(fullScreen.hide);
+        updateKeepAlive();
+      },
+    );
+    ModalRoute.of(context)!.addLocalHistoryEntry(history!);
+    setState(fullScreen.show);
+    updateKeepAlive();
+  }
+
+  @override
+  void dispose() {
+    final entry = history;
+    history = null;
+    entry?.remove();
+    super.dispose();
+  }
 
   MapPoint? picked;
   DrivingRoute? route;
@@ -52,11 +85,12 @@ class _ShopDirectionsState extends State<ShopDirections>
     }
   }
 
-  Future<void> chooseStart() async {
+  Future<void> chooseStart({bool forRoute = false}) async {
     final pin = await open<MapPoint>(
       context,
       MapPickerPage(
         title: 'Starting point',
+        forRoute: forRoute,
         latitude: start?.latitude ?? 9.0192,
         longitude: start?.longitude ?? 38.7525,
       ),
@@ -64,11 +98,19 @@ class _ShopDirectionsState extends State<ShopDirections>
     if (pin == null || !mounted) return;
     if (widget.from == null && widget.onPick != null) {
       widget.onPick!(pin);
+      // The parent chat supplies its updated starting point on rebuild.
+      await WidgetsBinding.instance.endOfFrame;
     } else {
       setState(() {
         picked = pin;
         resetRoute();
       });
+    }
+    if (forRoute &&
+        mounted &&
+        start != null &&
+        start!.distanceKm(widget.shop) >= .001) {
+      await drive();
     }
   }
 
@@ -134,6 +176,111 @@ class _ShopDirectionsState extends State<ShopDirections>
     final theme = Theme.of(context);
     String distance(double km) =>
         km < 1 ? '${(km * 1000).round()} m' : '${km.toStringAsFixed(1)} km';
+    void googleMaps() =>
+        launchUri(context, googleDirections(shop, start: pin, from: from));
+    final trip = route;
+    final summary = trip != null
+        ? '${distance(trip.km)} · About ${trip.minutes} min by car · OSRM'
+        : same
+        ? 'Both pins are in the same place.'
+        : km == null
+        ? 'Choose a starting point'
+        : '${distance(km)} in a straight line';
+
+    Widget map(bool expanded) => MapView(
+      key: mapKey,
+      latitude: shop.latitude,
+      longitude: shop.longitude,
+      height: expanded ? double.infinity : 228,
+      zoom: 15,
+      start: same ? null : pin,
+      road: trip?.points ?? const [],
+      fullScreen: expanded,
+      onToggleFullScreen: toggleFullScreen,
+      routeButton: FilledButton.icon(
+        style: FilledButton.styleFrom(
+          backgroundColor: pine,
+          foregroundColor: Colors.white,
+          disabledBackgroundColor: pine,
+          disabledForegroundColor: Colors.white,
+          elevation: 3,
+          minimumSize: const Size(0, 40),
+          padding: const EdgeInsets.symmetric(horizontal: 13),
+        ),
+        icon: loading
+            ? const SizedBox.square(
+                dimension: 16,
+                child: CircularProgressIndicator(
+                  color: Colors.white,
+                  strokeWidth: 2,
+                ),
+              )
+            : const Icon(Icons.route_rounded, size: 19),
+        label: Text(
+          loading
+              ? 'Finding…'
+              : trip != null
+              ? 'Change start'
+              : failed
+              ? 'Retry route'
+              : 'Show route',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        onPressed: loading
+            ? null
+            : pin == null || same || trip != null
+            ? () => chooseStart(forRoute: true)
+            : drive,
+      ),
+    );
+
+    Widget expandedMap(BuildContext context) => Positioned.fill(
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.escape): toggleFullScreen,
+        },
+        child: Focus(
+          autofocus: true,
+          child: Scaffold(
+            body: SafeArea(
+              child: Column(
+                children: [
+                  Expanded(child: map(true)),
+                  ListTile(
+                    title: Text(
+                      shop.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: strong,
+                    ),
+                    subtitle: Text(
+                      failed
+                          ? 'Driving route unavailable. $summary'
+                          : trip == null && pin != null && !same
+                          ? '$summary\nRouting shares both pins with OSRM.'
+                          : summary,
+                    ),
+                    onTap: chooseStart,
+                    leading: IconButton(
+                      tooltip: 'Change starting point',
+                      onPressed: chooseStart,
+                      icon: const Icon(Icons.edit_location_alt_outlined),
+                    ),
+                    trailing: IconButton(
+                      tooltip: 'Open in Google Maps',
+                      onPressed: googleMaps,
+                      icon: const Icon(Icons.open_in_new_rounded),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -153,16 +300,15 @@ class _ShopDirectionsState extends State<ShopDirections>
           ),
           stop('B', shop.name, pine),
           const SizedBox(height: 12),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(16),
-            child: MapView(
-              latitude: shop.latitude,
-              longitude: shop.longitude,
-              height: 228,
-              zoom: 15,
-              start: same ? null : pin,
-              road: route?.points ?? const [],
-            ),
+          OverlayPortal(
+            controller: fullScreen,
+            overlayChildBuilder: expandedMap,
+            child: fullScreen.isShowing
+                ? const SizedBox(height: 228)
+                : ClipRRect(
+                    borderRadius: BorderRadius.circular(16),
+                    child: map(false),
+                  ),
           ),
           const SizedBox(height: 10),
           if (widget.details && pin == null)
@@ -177,15 +323,13 @@ class _ShopDirectionsState extends State<ShopDirections>
                   : 'This starting place has no pin. Choose one to preview the route.',
               style: theme.textTheme.bodySmall,
             )
-          else if (same)
-            const Text('Both pins are in the same place.')
-          else if (route case final trip?)
+          else if (same || trip != null)
             Text(
-              '${distance(trip.km)} · About ${trip.minutes} min by car · OSRM',
+              summary,
               style: strong.copyWith(color: theme.colorScheme.primary),
             )
           else ...[
-            Text('${distance(km!)} in a straight line', style: strong),
+            Text(summary, style: strong),
             if (failed)
               Text(
                 'Driving route unavailable. The dashed line shows the direct distance.',
@@ -225,10 +369,7 @@ class _ShopDirectionsState extends State<ShopDirections>
         ],
         const SizedBox(height: 10),
         OutlinedButton.icon(
-          onPressed: () => launchUri(
-            context,
-            googleDirections(shop, start: pin, from: from),
-          ),
+          onPressed: googleMaps,
           icon: const Icon(Icons.open_in_new_rounded, size: 18),
           label: const Text('Open in Google Maps'),
         ),

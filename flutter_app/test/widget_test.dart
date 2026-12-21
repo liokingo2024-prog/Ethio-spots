@@ -497,6 +497,16 @@ void main() {
     await press(t, find.text('Location'));
     expect(find.byType(MapView), findsOneWidget);
     expect(find.text('9.0815° N, 38.7645° E'), findsOneWidget);
+    await press(t, find.byTooltip('Full screen'));
+    expect(t.getSize(find.byType(MapView)).height, greaterThan(700));
+    await press(t, find.text('Show route'));
+    expect(find.text('Starting point'), findsOneWidget);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(find.byTooltip('Full screen'), findsOneWidget);
+    expect(find.text('Location & Directions'), findsOneWidget);
   });
   testWidgets('Narrow layout and dark mode', (t) async {
     final d = await start(t, width: 320);

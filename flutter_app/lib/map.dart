@@ -23,6 +23,9 @@ class MapView extends StatefulWidget {
   final double height;
   final int zoom;
   final bool pickable;
+  final VoidCallback? onToggleFullScreen;
+  final bool fullScreen;
+  final Widget? routeButton;
   final MapPoint? start;
   final List<MapPoint> road;
   final ValueChanged<MapPoint>? onPick;
@@ -33,6 +36,9 @@ class MapView extends StatefulWidget {
     this.height = 200,
     this.zoom = 14,
     this.pickable = false,
+    this.onToggleFullScreen,
+    this.fullScreen = false,
+    this.routeButton,
     this.onPick,
     this.start,
     this.road = const [],
@@ -66,13 +72,14 @@ class _MapViewState extends State<MapView> {
       final p = _toPixel(point.latitude, point.longitude);
       bounds = bounds.expandToInclude(Rect.fromPoints(p, p));
     }
+    final top = widget.routeButton == null ? 0.0 : 52.0;
     final scale = math.min(
       math.max(1.0, size.width - 108) / math.max(.0001, bounds.width),
-      math.max(1.0, size.height - 90) / math.max(.0001, bounds.height),
+      math.max(1.0, size.height - 90 - top) / math.max(.0001, bounds.height),
     );
     _zoom = (math.log(scale) / math.ln2).floor().clamp(0, 18);
     final center = _fromPixel(
-      bounds.center * (1 << _zoom).toDouble() + const Offset(25, 0),
+      bounds.center * (1 << _zoom).toDouble() + Offset(25, -top / 2),
     );
     _lat = center.latitude;
     _lng = center.longitude;
@@ -289,11 +296,30 @@ class _MapViewState extends State<MapView> {
                         ),
                       ),
                     ),
+                  if (widget.routeButton case final button?)
+                    Positioned(
+                      left: 10,
+                      top: 10,
+                      right: 60,
+                      child: Align(alignment: Alignment.topLeft, child: button),
+                    ),
                   Positioned(
                     right: 10,
                     top: 10,
                     child: Column(
                       children: [
+                        if (widget.onToggleFullScreen case final toggle?) ...[
+                          _control(
+                            widget.fullScreen
+                                ? Icons.fullscreen_exit_rounded
+                                : Icons.fullscreen_rounded,
+                            widget.fullScreen
+                                ? 'Exit full screen'
+                                : 'Full screen',
+                            toggle,
+                          ),
+                          const SizedBox(height: 6),
+                        ],
                         _control(
                           Icons.add_rounded,
                           'Zoom in',
@@ -374,7 +400,9 @@ class MapPickerPage extends StatefulWidget {
   final String title;
   final double latitude;
   final double longitude;
+  final bool forRoute;
   const MapPickerPage({
+    this.forRoute = false,
     this.title = 'Shop location',
     super.key,
     required this.latitude,
@@ -407,6 +435,13 @@ class _MapPickerPageState extends State<MapPickerPage> {
               }),
             ),
           ),
+          if (widget.forRoute)
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: Text(
+                'Showing a driving route shares both pins with OSRM.',
+              ),
+            ),
           SafeArea(
             top: false,
             child: Padding(
@@ -427,7 +462,7 @@ class _MapPickerPageState extends State<MapPickerPage> {
                   ),
                   FilledButton(
                     onPressed: () => Navigator.pop(context, MapPoint(lat, lng)),
-                    child: const Text('Save pin'),
+                    child: Text(widget.forRoute ? 'Show route' : 'Save pin'),
                   ),
                 ],
               ),
