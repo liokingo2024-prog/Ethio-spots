@@ -71,6 +71,7 @@ class _DiscoverState extends State<Discover> {
   final search = TextEditingController();
   String category = '';
   int sort = 0;
+  bool compactChat = false;
   @override
   void dispose() {
     search.dispose();
@@ -79,6 +80,57 @@ class _DiscoverState extends State<Discover> {
 
   @override
   Widget build(BuildContext context) {
+    final d = widget.data;
+    final chat = d.tr('AI chat', 'AI ውይይት', 'Haasawa AI');
+    return Stack(
+      children: [
+        NotificationListener<ScrollNotification>(
+          onNotification: (event) {
+            if (event.depth == 0 && event.metrics.axis == Axis.vertical) {
+              final compact = event.metrics.extentBefore > 64;
+              if (compact != compactChat) setState(() => compactChat = compact);
+            }
+            return false;
+          },
+          child: _places(context),
+        ),
+        Positioned(
+          right: 16,
+          bottom: 10,
+          child: FloatingActionButton.extended(
+            heroTag: null,
+            tooltip: chat,
+            backgroundColor: pine,
+            foregroundColor: paper,
+            elevation: 5,
+            shape: const StadiumBorder(
+              side: BorderSide(color: Color(0x40ffffff)),
+            ),
+            extendedPadding: const EdgeInsets.symmetric(horizontal: 16),
+            extendedIconLabelSpacing: 0,
+            icon: const _ShopIcon.assistant(size: 24),
+            label: AnimatedSize(
+              alignment: Alignment.centerLeft,
+              curve: Curves.easeOutCubic,
+              duration: const Duration(milliseconds: 200),
+              child: compactChat
+                  ? const SizedBox.shrink()
+                  : Padding(
+                      padding: const EdgeInsets.only(left: 8, right: 4),
+                      child: Text(chat, style: strong.copyWith(fontSize: 15)),
+                    ),
+            ),
+            onPressed: () {
+              FocusScope.of(context).unfocus();
+              open(context, ShopAssistant(d, initial: search.text));
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _places(BuildContext context) {
     final d = widget.data;
     final scheme = Theme.of(context).colorScheme;
     final query = search.text.toLowerCase().trim();
@@ -109,19 +161,6 @@ class _DiscoverState extends State<Discover> {
                 style: display(23).copyWith(color: scheme.primary),
               ),
             ),
-          ),
-          gutter,
-          FilledButton.tonalIcon(
-            onPressed: () =>
-                open(context, ShopAssistant(d, initial: search.text)),
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(48, 44),
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              backgroundColor: pine,
-              foregroundColor: paper,
-            ),
-            icon: const _ShopIcon.assistant(color: gold, size: 19),
-            label: Text(d.tr('AI chat', 'AI ውይይት', 'Haasawa AI')),
           ),
         ],
       ),
@@ -285,6 +324,8 @@ class _DiscoverState extends State<Discover> {
         )
       else
         SpotGrid(d, spots.skip(featured ? 1 : 0)),
+      // Let the last row scroll completely above the floating chat button.
+      const SizedBox(height: 56),
     ]);
   }
 }

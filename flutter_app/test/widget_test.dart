@@ -104,6 +104,41 @@ void main() {
       expect(d.connection, isNull);
     },
   );
+  testWidgets('Explore chat floats above the tabs and stays usable on scroll', (
+    t,
+  ) async {
+    await start(t, width: 320);
+    final button = find.byType(FloatingActionButton);
+    final initial = t.getRect(button);
+    expect(initial.right, 304);
+    expect(
+      initial.bottom,
+      lessThan(t.getTopLeft(find.byType(NavigationBar)).dy),
+    );
+    expect(find.text('AI chat'), findsOneWidget);
+
+    await t.drag(find.byType(ListView).first, const Offset(0, -420));
+    await t.pumpAndSettle();
+    final compact = t.getRect(button);
+    expect(compact.bottomRight, initial.bottomRight);
+    expect(compact.width, lessThan(initial.width));
+    expect(compact.width, greaterThanOrEqualTo(48));
+    expect(find.byTooltip('AI chat'), findsOneWidget);
+    await t.tap(button);
+    await t.pumpAndSettle();
+    expect(find.byType(ShopAssistant), findsOneWidget);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    await t.drag(find.byType(ListView).first, const Offset(0, 1400));
+    await t.pumpAndSettle();
+    expect(t.getRect(button), initial);
+
+    await press(t, find.widgetWithText(NavigationDestination, 'Saved'));
+    expect(button, findsNothing);
+    await press(t, find.widgetWithText(NavigationDestination, 'Explore'));
+    expect(button, findsOneWidget);
+  });
+
   testWidgets('No API calls from typing or opening Explore chat', (t) async {
     final d = await start(
       t,
