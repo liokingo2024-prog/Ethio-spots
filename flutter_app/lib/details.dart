@@ -85,12 +85,14 @@ class Details extends StatelessWidget {
                           onPressed: () async {
                             await Clipboard.setData(
                               ClipboardData(
-                                text:
-                                    '${s.name} — ${s.area}, Addis Ababa. ${s.about}',
+                                text: '${s.name} — ${s.address}. ${s.about}',
                               ),
                             );
                             if (context.mounted) {
-                              message(context, 'Copied place summary to share');
+                              message(
+                                context,
+                                'Copied listing summary to share',
+                              );
                             }
                           },
                           icon: const Icon(Icons.ios_share_rounded, size: 20),
@@ -140,7 +142,9 @@ class Details extends StatelessWidget {
                                 const Icon(Icons.place_outlined, size: 17),
                                 Expanded(
                                   child: Text(
-                                    ' ${s.area}, Addis Ababa',
+                                    s.isService
+                                        ? ' ${s.locationLabel}'
+                                        : ' ${s.area}, Addis Ababa',
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                 ),
@@ -155,7 +159,54 @@ class Details extends StatelessWidget {
                   body: TabBarView(
                     children: [
                       PageList([
-                        Text('About this spot', style: display(24)),
+                        if (s.isService) ...[
+                          _ServiceSummary(d, s),
+                          space,
+                          if (s.isEmergency) ...[
+                            Row(
+                              children: [
+                                const Icon(
+                                  Icons.bolt_rounded,
+                                  size: 18,
+                                  color: gold,
+                                ),
+                                Expanded(
+                                  child: Text(
+                                    d.tr(
+                                      'Emergency / On-call',
+                                      'አስቸኳይ / በጥሪ',
+                                      'Ariifachiisaa / Waamichaan',
+                                    ),
+                                    style: strong,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            space,
+                          ],
+                          if (s.serviceAreas.isNotEmpty) ...[
+                            Text(
+                              d.tr(
+                                'Service areas',
+                                'የአገልግሎት አካባቢዎች',
+                                'Naannoolee tajaajilaa',
+                              ),
+                              style: strong,
+                            ),
+                            Text(s.serviceAreas.join(' · ')),
+                            space,
+                          ],
+                        ],
+                        Text(
+                          s.isService
+                              ? d.tr(
+                                  'About this service',
+                                  'ስለ አገልግሎቱ',
+                                  'Waa’ee tajaajilichaa',
+                                )
+                              : 'About this spot',
+                          style: display(24),
+                        ),
                         space,
                         Text(
                           s.about,
@@ -167,14 +218,54 @@ class Details extends StatelessWidget {
                               open(context, ShopAssistant(d, spot: s)),
                           icon: const Icon(Icons.auto_awesome_rounded),
                           label: Text(
-                            d.tr(
-                              'Ask about this spot',
-                              'ስለ ቦታው ይጠይቁ',
-                              'Waa’ee bakka kanaa gaafadhu',
-                            ),
+                            s.isService
+                                ? d.tr(
+                                    'Ask about this service',
+                                    'ስለ አገልግሎቱ ይጠይቁ',
+                                    'Waa’ee tajaajilichaa gaafadhu',
+                                  )
+                                : d.tr(
+                                    'Ask about this spot',
+                                    'ስለ ቦታው ይጠይቁ',
+                                    'Waa’ee bakka kanaa gaafadhu',
+                                  ),
                           ),
                         ),
                         space,
+                        if (!s.isService && s.menu.isNotEmpty)
+                          Panel(
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(
+                                  d.tr(
+                                    'Menu & fixed prices',
+                                    'የዕቃዎች ዋጋ',
+                                    'Tarree fi gatii murtaa’aa',
+                                  ),
+                                  style: display(20),
+                                ),
+                                for (final item in s.menu)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 10),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(item.name, style: strong),
+                                        ),
+                                        gutter,
+                                        Text(
+                                          '${formatBirr(item.price)} Birr',
+                                          style: strong.copyWith(
+                                            color: scheme.primary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
                         if (s.landmark.isNotEmpty)
                           Panel(
                             Row(
@@ -216,127 +307,139 @@ class Details extends StatelessWidget {
                           ],
                         ),
                         space,
-                        Panel(
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Text('Connect', style: display(21)),
-                              space,
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: OutlinedButton.icon(
-                                      style: OutlinedButton.styleFrom(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 8,
+                        if (!s.isService)
+                          Panel(
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text('Connect', style: display(21)),
+                                space,
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: OutlinedButton.icon(
+                                        style: OutlinedButton.styleFrom(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                          ),
                                         ),
-                                      ),
-                                      onPressed: () => _telegram(context, s),
-                                      icon: const Icon(
-                                        Icons.send_rounded,
-                                        size: 17,
-                                      ),
-                                      label: const Text(
-                                        'Telegram',
-                                        overflow: TextOverflow.ellipsis,
+                                        onPressed: () => _telegram(context, s),
+                                        icon: const Icon(
+                                          Icons.send_rounded,
+                                          size: 17,
+                                        ),
+                                        label: const Text(
+                                          'Telegram',
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: OutlinedButton.icon(
-                                      style: OutlinedButton.styleFrom(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 8,
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: OutlinedButton.icon(
+                                        style: OutlinedButton.styleFrom(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                          ),
+                                        ),
+                                        onPressed: () => _whatsapp(context, s),
+                                        icon: const Icon(
+                                          Icons.chat_rounded,
+                                          size: 17,
+                                        ),
+                                        label: const Text(
+                                          'WhatsApp',
+                                          overflow: TextOverflow.ellipsis,
                                         ),
                                       ),
-                                      onPressed: () => _whatsapp(context, s),
-                                      icon: const Icon(
-                                        Icons.chat_rounded,
-                                        size: 17,
-                                      ),
-                                      label: const Text(
-                                        'WhatsApp',
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
+                                    ),
+                                  ],
+                                ),
+                                if (s.phone.isNotEmpty) ...[
+                                  const SizedBox(height: 8),
+                                  FilledButton.icon(
+                                    onPressed: () => _call(context, s),
+                                    icon: const Icon(
+                                      Icons.call_rounded,
+                                      size: 18,
+                                    ),
+                                    label: Text(
+                                      'Call +251 ${formatPhone(s.phone)}',
                                     ),
                                   ),
                                 ],
-                              ),
-                              if (s.phone.isNotEmpty) ...[
-                                const SizedBox(height: 8),
-                                FilledButton.icon(
-                                  onPressed: () => _call(context, s),
-                                  icon: const Icon(
-                                    Icons.call_rounded,
-                                    size: 18,
-                                  ),
-                                  label: Text(
-                                    'Call +251 ${formatPhone(s.phone)}',
-                                  ),
-                                ),
                               ],
-                            ],
+                            ),
                           ),
-                        ),
                         Panel(
                           Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      'Business hours',
-                                      style: display(21),
-                                    ),
+                              if (s.isService)
+                                Text(
+                                  d.tr(
+                                    'Call to confirm availability and pricing.',
+                                    'የአገልግሎት ሰዓትና ዋጋ በስልክ ያረጋግጡ።',
+                                    'Yeroo fi gatii bilbilaan mirkaneeffadhaa.',
                                   ),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 4,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color:
-                                          (isOpen
-                                                  ? scheme.primary
-                                                  : scheme.error)
-                                              .withValues(alpha: .15),
-                                      borderRadius: BorderRadius.circular(20),
-                                    ),
-                                    child: Text(
-                                      isOpen ? 'OPEN NOW' : 'CLOSED NOW',
-                                      style: label.copyWith(
-                                        fontSize: 9,
-                                        letterSpacing: 1.2,
-                                        color: isOpen
-                                            ? scheme.primary
-                                            : scheme.error,
+                                  style: strong,
+                                )
+                              else ...[
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        'Business hours',
+                                        style: display(21),
                                       ),
                                     ),
-                                  ),
-                                ],
-                              ),
-                              space,
-                              for (int i = 0; i < 7; i++)
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 5,
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      Expanded(child: Text(days[i])),
-                                      Text(
-                                        s.hours[i],
-                                        style: strong.copyWith(
-                                          color: s.hours[i] == 'Closed'
-                                              ? scheme.error
-                                              : null,
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color:
+                                            (isOpen
+                                                    ? scheme.primary
+                                                    : scheme.error)
+                                                .withValues(alpha: .15),
+                                        borderRadius: BorderRadius.circular(20),
+                                      ),
+                                      child: Text(
+                                        isOpen ? 'OPEN NOW' : 'CLOSED NOW',
+                                        style: label.copyWith(
+                                          fontSize: 9,
+                                          letterSpacing: 1.2,
+                                          color: isOpen
+                                              ? scheme.primary
+                                              : scheme.error,
                                         ),
                                       ),
-                                    ],
-                                  ),
+                                    ),
+                                  ],
                                 ),
+                                space,
+                                for (int i = 0; i < 7; i++)
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 5,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Expanded(child: Text(days[i])),
+                                        Text(
+                                          s.hours[i],
+                                          style: strong.copyWith(
+                                            color: s.hours[i] == 'Closed'
+                                                ? scheme.error
+                                                : null,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                              ],
                               if (s.payments.isNotEmpty) ...[
                                 const SizedBox(height: 12),
                                 Text(
@@ -368,59 +471,106 @@ class Details extends StatelessWidget {
                         ),
                       ]),
                       _ReviewSection(d: d, s: s),
-                      PageList([
-                        Panel(
-                          ShopDirections(
-                            shop: s,
-                            details: true,
-                            onSetShopPin: s.owned
-                                ? (point) => d.setShopPin(s, point)
-                                : null,
-                          ),
-                        ),
-                        Panel(
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Text('Address details', style: display(20)),
-                              const SizedBox(height: 10),
-                              Text(s.area, style: strong),
-                              const SizedBox(height: 4),
-                              Text(
-                                s.address,
-                                style: const TextStyle(height: 1.45),
-                              ),
-                              space,
-                              Align(
-                                alignment: Alignment.centerLeft,
-                                child: Tooltip(
-                                  message: 'Copy address',
-                                  child: OutlinedButton.icon(
-                                    style: OutlinedButton.styleFrom(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 14,
-                                      ),
-                                    ),
-                                    onPressed: () async {
-                                      await Clipboard.setData(
-                                        ClipboardData(text: s.address),
-                                      );
-                                      if (context.mounted) {
-                                        message(context, 'Address copied');
-                                      }
-                                    },
-                                    icon: const Icon(
-                                      Icons.copy_rounded,
-                                      size: 18,
-                                    ),
-                                    label: const Text('Copy'),
+                      if (s.mobileOnly)
+                        PageList([
+                          Panel(
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  d.tr(
+                                    'Service areas',
+                                    'የአገልግሎት አካባቢዎች',
+                                    'Naannoolee tajaajilaa',
+                                  ),
+                                  style: display(22),
+                                ),
+                                space,
+                                Text(s.locationLabel, style: strong),
+                                space,
+                                Text(
+                                  d.tr(
+                                    'This provider comes to you. Call to arrange a visit.',
+                                    'አገልግሎት ሰጪው ወደ እርስዎ ይመጣል። በስልክ ይቀጥሩ።',
+                                    'Kennaan tajaajilaa gara keessan dhufa. Bilbilaa beellama qabaa.',
                                   ),
                                 ),
-                              ),
-                            ],
+                                space,
+                                FilledButton.icon(
+                                  onPressed: () => _call(context, s),
+                                  icon: const Icon(Icons.call_outlined),
+                                  label: Text('+251 ${formatPhone(s.phone)}'),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                      ]),
+                        ])
+                      else
+                        PageList([
+                          Panel(
+                            ShopDirections(
+                              shop: s,
+                              details: true,
+                              onSetShopPin: s.owned
+                                  ? (point) => d.setShopPin(s, point)
+                                  : null,
+                            ),
+                          ),
+                          Panel(
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (s.serviceAreas.isNotEmpty) ...[
+                                  Text(
+                                    d.tr(
+                                      'Service areas',
+                                      'የአገልግሎት አካባቢዎች',
+                                      'Naannoolee tajaajilaa',
+                                    ),
+                                    style: strong,
+                                  ),
+                                  Text(s.serviceAreas.join(' · ')),
+                                  space,
+                                ],
+                                Text('Address details', style: display(20)),
+                                const SizedBox(height: 10),
+                                Text(s.area, style: strong),
+                                const SizedBox(height: 4),
+                                Text(
+                                  s.address,
+                                  style: const TextStyle(height: 1.45),
+                                ),
+                                space,
+                                Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: Tooltip(
+                                    message: 'Copy address',
+                                    child: OutlinedButton.icon(
+                                      style: OutlinedButton.styleFrom(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 14,
+                                        ),
+                                      ),
+                                      onPressed: () async {
+                                        await Clipboard.setData(
+                                          ClipboardData(text: s.address),
+                                        );
+                                        if (context.mounted) {
+                                          message(context, 'Address copied');
+                                        }
+                                      },
+                                      icon: const Icon(
+                                        Icons.copy_rounded,
+                                        size: 18,
+                                      ),
+                                      label: const Text('Copy'),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ]),
                     ],
                   ),
                 ),

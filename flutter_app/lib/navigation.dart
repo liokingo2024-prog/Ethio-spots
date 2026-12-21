@@ -14,7 +14,7 @@ List<_Destination> _destinations(Directory d) => [
     selected: Icons.bookmark_rounded,
   ),
   (
-    name: t(d, 'myShops'),
+    name: t(d, 'myListings'),
     icon: Icons.storefront_outlined,
     selected: Icons.storefront_rounded,
   ),

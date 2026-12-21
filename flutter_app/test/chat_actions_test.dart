@@ -240,11 +240,11 @@ void main() {
       await t.pumpAndSettle();
       expect(d.shops.first.about, old.about);
       await tap(t, find.text('Review changes'));
-      await tap(t, find.text('Save shop'));
+      await tap(t, find.text('Save listing'));
       expect(d.shops.first.about, 'Updated description');
       expect(d.shops.first.landmark, old.landmark);
       expect(d.shops.first.payments, old.payments);
-      expect(find.text('Shop saved'), findsOneWidget);
+      expect(find.text('Listing saved'), findsOneWidget);
     },
   );
 
@@ -268,7 +268,7 @@ void main() {
     await submit(t, 'Create Brown, phone 0911222333');
     await tap(t, find.text('Review new shop'));
     expect(d.spots.length, count);
-    await tap(t, find.text('Save shop'));
+    await tap(t, find.text('Save listing'));
     expect(d.spots.last.name, 'Brown');
     expect(d.spots.last.phone, '911222333');
     expect(find.text('Review new shop'), findsNothing);

@@ -252,8 +252,8 @@ void main() {
           return {'name': 'Arada', 'description': 'First proposal'};
         }),
       );
-      await press(t, find.widgetWithText(NavigationDestination, 'My shops'));
-      await press(t, find.text('Add shop'));
+      await press(t, find.widgetWithText(NavigationDestination, 'My listings'));
+      await press(t, find.text('Add listing'));
       await press(t, find.text('Draft with AI'));
       await t.enterText(find.byType(TextField), 'Arada in Bole');
       await t.pumpAndSettle();
@@ -298,7 +298,7 @@ void main() {
         };
       }),
     );
-    await press(t, find.widgetWithText(NavigationDestination, 'My shops'));
+    await press(t, find.widgetWithText(NavigationDestination, 'My listings'));
     await press(t, find.text('Shop assistant'));
     await press(t, find.text('Improve my listing'));
     expect(find.textContaining('2 unanswered reviews'), findsOneWidget);
@@ -328,8 +328,8 @@ void main() {
       }),
     );
     final count = d.spots.length;
-    await press(t, find.widgetWithText(NavigationDestination, 'My shops'));
-    await press(t, find.text('Add shop'));
+    await press(t, find.widgetWithText(NavigationDestination, 'My listings'));
+    await press(t, find.text('Add listing'));
     await t.enterText(find.byType(TextFormField).first, 'Selam');
     await press(t, find.text('Draft with AI'));
     await t.enterText(
@@ -345,7 +345,7 @@ void main() {
     await press(t, find.text('Apply draft'));
     expect(d.spots.length, count);
     await t.enterText(find.byType(TextFormField).at(1), 'Local drugstore');
-    await press(t, find.text('Save shop'));
+    await press(t, find.text('Save listing'));
     final shop = Directory(d.prefs).spots.last;
     expect(shop.name, 'Selam');
     expect(shop.about, 'Local drugstore');
@@ -427,7 +427,9 @@ void main() {
     expect(Directory(d.prefs).accountName, 'Almaz Tesfaye');
     expect(Directory(d.prefs).onboarded, isTrue);
   });
-  testWidgets('Owner onboarding syncs a shop and lands in My shops', (t) async {
+  testWidgets('Owner onboarding syncs a shop and lands in My listings', (
+    t,
+  ) async {
     t.view.physicalSize = const Size(390, 844);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.resetPhysicalSize);
@@ -493,7 +495,7 @@ void main() {
     expect(find.text('Fantastic lunch'), findsOneWidget);
     await t.tap(find.byTooltip('Back'));
     await t.pumpAndSettle();
-    await press(t, find.widgetWithText(NavigationDestination, 'My shops'));
+    await press(t, find.widgetWithText(NavigationDestination, 'My listings'));
     await press(t, find.text('Reviews'));
     await press(t, find.text('Reply'));
     await t.enterText(find.byType(TextField).last, 'Thanks');
@@ -504,8 +506,8 @@ void main() {
     'Shop form validates phone, saves a schedule and publishes locally',
     (t) async {
       final d = await start(t);
-      await press(t, find.widgetWithText(NavigationDestination, 'My shops'));
-      await press(t, find.text('Add shop'));
+      await press(t, find.widgetWithText(NavigationDestination, 'My listings'));
+      await press(t, find.text('Add listing'));
       final fields = find.byType(TextFormField);
       for (final entry in [
         'Mimi Coffee',
@@ -515,13 +517,13 @@ void main() {
       ].asMap().entries) {
         await t.enterText(fields.at(entry.key), entry.value);
       }
-      await press(t, find.text('Save shop'));
+      await press(t, find.text('Save listing'));
       expect(find.text('Use 9 digits starting with 7 or 9'), findsOneWidget);
       await t.enterText(fields.at(3), '912345678');
       await press(t, find.text('Business hours'));
       await press(t, find.text('Monday'));
       await press(t, find.text('Save'));
-      await press(t, find.text('Save shop'));
+      await press(t, find.text('Save listing'));
       final shop = Directory(d.prefs).spots.last;
       expect(shop.name, 'Mimi Coffee');
       expect(shop.hours.first, 'Closed');
@@ -533,8 +535,8 @@ void main() {
     t,
   ) async {
     await start(t);
-    await press(t, find.widgetWithText(NavigationDestination, 'My shops'));
-    await press(t, find.text('Add shop'));
+    await press(t, find.widgetWithText(NavigationDestination, 'My listings'));
+    await press(t, find.text('Add listing'));
     expect(find.text('Choose a shop pin'), findsOneWidget);
     await press(t, find.text('Shop location'));
     final map = find.byType(MapView);
@@ -573,17 +575,17 @@ void main() {
     expect(Directory(d.prefs).dark, isTrue);
   });
 
-  testWidgets('My shops visibility controls discovery and saved spots', (
+  testWidgets('My listings visibility controls discovery and saved spots', (
     t,
   ) async {
     final d = await start(t, width: 1024);
     await press(t, find.byTooltip('Save Habesha Excellence'));
-    await press(t, find.widgetWithText(NavigationDestination, 'My shops'));
+    await press(t, find.widgetWithText(NavigationDestination, 'My listings'));
     await press(t, find.text('Visible in Explore').first);
     await press(t, find.widgetWithText(NavigationDestination, 'Saved'));
     expect(find.text('No spots saved yet'), findsOneWidget);
     expect(Directory(d.prefs).shops.first.live, isFalse);
-    await press(t, find.widgetWithText(NavigationDestination, 'My shops'));
+    await press(t, find.widgetWithText(NavigationDestination, 'My listings'));
     await press(t, find.text('Hidden'));
     await press(t, find.widgetWithText(NavigationDestination, 'Saved'));
     expect(find.text('Habesha Excellence'), findsOneWidget);
@@ -603,12 +605,12 @@ void main() {
     t,
   ) async {
     await start(t);
-    await press(t, find.widgetWithText(NavigationDestination, 'My shops'));
+    await press(t, find.widgetWithText(NavigationDestination, 'My listings'));
     await t.enterText(find.byType(TextField), 'bOLe');
     await t.pumpAndSettle();
     expect(find.text('Habesha Excellence'), findsOneWidget);
     expect(find.text('Unity Park Souvenirs'), findsNothing);
-    await press(t, find.byTooltip('Filter shops'));
+    await press(t, find.byTooltip('Filter listings'));
     Finder filterItem(String name) => find.ancestor(
       of: find.text(name),
       matching: find.byWidgetPredicate(
@@ -616,11 +618,11 @@ void main() {
       ),
     );
     await press(t, filterItem('Hidden'));
-    expect(find.text('No matching shops'), findsOneWidget);
+    expect(find.text('No matching listings'), findsOneWidget);
     await press(t, find.byTooltip('Clear search'));
     expect(find.text('Unity Park Souvenirs'), findsOneWidget);
     expect(find.text('Habesha Excellence'), findsNothing);
-    await press(t, find.byTooltip('Filter shops'));
+    await press(t, find.byTooltip('Filter listings'));
     await press(t, filterItem('Missing map pin'));
     expect(find.text('Habesha Excellence'), findsNothing);
     expect(find.text('Unity Park Souvenirs'), findsOneWidget);
@@ -633,14 +635,14 @@ void main() {
     d.views.addAll({'habesha': 27, 'tomoca': 60});
     d.addReview('habesha', 2, 'Try different hours', 'Someone');
     d.addReview('tomoca', 1, 'Unrelated review', 'Guest');
-    await press(t, find.widgetWithText(NavigationDestination, 'My shops'));
+    await press(t, find.widgetWithText(NavigationDestination, 'My listings'));
     await press(t, find.text('Activity'));
     expect(find.text('27'), findsOneWidget);
     expect(find.text('87'), findsNothing);
     await press(t, find.text('Habesha Excellence'));
     expect(find.byType(ReviewCard), findsNWidgets(3));
     await press(t, find.byType(DropdownButtonFormField<String>));
-    await press(t, find.text('All shops').last);
+    await press(t, find.text('All listings').last);
     expect(find.byType(ReviewCard), findsNWidgets(d.inbox.length));
     await press(t, find.text('1–3 stars'));
     expect(find.text('Try different hours'), findsOneWidget);
@@ -653,7 +655,7 @@ void main() {
     'The shop menu opens the assistant and pin picker for that shop',
     (t) async {
       final d = await start(t);
-      await press(t, find.widgetWithText(NavigationDestination, 'My shops'));
+      await press(t, find.widgetWithText(NavigationDestination, 'My listings'));
       await press(t, find.byTooltip('Manage Unity Park Souvenirs'));
       await press(t, find.text('Shop assistant').last);
       expect(
@@ -688,13 +690,13 @@ void main() {
     final d = await start(t);
     d.views['habesha'] = 9;
     d.saved.add('habesha');
-    await press(t, find.widgetWithText(NavigationDestination, 'My shops'));
+    await press(t, find.widgetWithText(NavigationDestination, 'My listings'));
     await press(t, find.byTooltip('Manage Habesha Excellence'));
-    await press(t, find.text('Delete shop'));
+    await press(t, find.text('Delete listing'));
     await press(t, find.text('Cancel'));
     expect(find.text('Habesha Excellence'), findsOneWidget);
     await press(t, find.byTooltip('Manage Habesha Excellence'));
-    await press(t, find.text('Delete shop'));
+    await press(t, find.text('Delete listing'));
     await press(t, find.text('Delete'));
     final restored = Directory(d.prefs);
     expect(restored.spots.any((s) => s.id == 'habesha'), isFalse);
@@ -704,15 +706,15 @@ void main() {
     expect(find.text('Unity Park Souvenirs'), findsOneWidget);
   });
 
-  testWidgets('My shops works on narrow screens in all three languages', (
+  testWidgets('My listings works on narrow screens in all three languages', (
     t,
   ) async {
     final d = await start(t, width: 320);
-    await press(t, find.widgetWithText(NavigationDestination, 'My shops'));
+    await press(t, find.widgetWithText(NavigationDestination, 'My listings'));
     for (final (language, title, reviews) in [
-      (0, 'My shops', 'Reviews'),
-      (1, 'ሱቆቼ', 'አስተያየቶች'),
-      (2, 'Suuqota koo', 'Yaadawwan'),
+      (0, 'My listings', 'Reviews'),
+      (1, 'መዝገቦቼ', 'አስተያየቶች'),
+      (2, 'Galmeewwan koo', 'Yaadawwan'),
     ]) {
       d.language = language;
       d.dark = language == 2;
@@ -725,7 +727,7 @@ void main() {
       await t.pumpAndSettle();
       await press(
         t,
-        find.text(['Add shop', 'ሱቅ ጨምር', 'Suuqii dabali'][language]),
+        find.text(['Add listing', 'መዝገብ ጨምር', 'Galmee dabali'][language]),
       );
       expect(
         find.text(['Shop details', 'የሱቅ መረጃ', 'Odeeffannoo suuqii'][language]),
@@ -743,7 +745,7 @@ void main() {
       expect(find.text('Explore Ethiopia'), findsOneWidget);
       expect(find.text('Addis Ababa'), findsNothing);
       await press(t, find.byTooltip('Open menu'));
-      for (final name in ['Explore', 'Saved', 'My shops', 'Profile']) {
+      for (final name in ['Explore', 'Saved', 'My listings', 'Profile']) {
         expect(find.widgetWithText(ListTile, name), findsOneWidget);
       }
       expect(
@@ -792,6 +794,164 @@ void main() {
       await press(t, find.widgetWithText(NavigationDestination, 'Eenyummaa'));
       expect(find.text('Afaan Oromoo'), findsOneWidget);
       expect(t.takeException(), isNull);
+    },
+  );
+  testWidgets('Explore and offline chat find services with the model loaded', (
+    t,
+  ) async {
+    final d = await start(t, width: 360);
+    d.configureAi(null);
+    expect(d.ai.search('plumber near me').single.id, 'bole-plumber');
+    expect(d.ai.search('phone repair in Sebeta').single.id, 'sebeta-screen');
+    await press(t, find.text('Services'));
+    expect(find.text('Entoto Park'), findsNothing);
+    expect(find.text('From 200 Birr'), findsOneWidget);
+    expect(find.text('1,500–3,000 Birr'), findsOneWidget);
+    await t.enterText(find.byType(TextField), 'phone repair in Sebeta');
+    await t.pumpAndSettle();
+    expect(find.text('Selam Phone Repair'), findsOneWidget);
+    expect(find.text('Dawit Mobile Plumbing'), findsNothing);
+    await press(t, find.byTooltip('AI chat'));
+    await press(t, find.byTooltip('Send'));
+    expect(find.text('Selam Phone Repair'), findsOneWidget);
+    await t.enterText(find.byType(TextField), 'plumber near me');
+    await press(t, find.byTooltip('Send'));
+    await press(t, find.text('Dawit Mobile Plumbing'));
+    expect(find.text('Service · Comes to you'), findsOneWidget);
+    expect(find.text('Emergency / On-call'), findsOneWidget);
+    await press(t, find.text('Location'));
+    expect(find.byType(MapView), findsNothing);
+    expect(find.text('Bole, Gerji, Yeka'), findsWidgets);
+  });
+
+  testWidgets(
+    'Create and edit mobile provider with range, areas and required contact',
+    (t) async {
+      final d = await start(t, width: 320);
+      await press(t, find.widgetWithText(NavigationDestination, 'My listings'));
+      await press(t, find.text('Add listing'));
+      await press(t, find.text('Service Provider'));
+      await press(t, find.text('Comes to you'));
+      await press(t, find.text('Range'));
+      expect(find.text('Business hours'), findsNothing);
+      expect(find.text('Shop location'), findsNothing);
+      expect(find.text('Add item'), findsNothing);
+      Finder field(String key) => find.descendant(
+        of: find.byKey(ValueKey(key)),
+        matching: find.byType(TextFormField),
+      );
+      await t.enterText(field('Shop name'), 'Sena Electric');
+      await t.enterText(field('Description'), 'Electrical repairs');
+      await t.enterText(field('serviceAreas'), ' Bole, Sebeta, bole, ');
+      await t.enterText(field('priceMin'), '1,500');
+      await t.enterText(field('priceMax'), '900');
+      await press(t, find.text('Emergency / On-call'));
+      await press(t, find.text('Save listing'));
+      expect(find.text('Maximum must be at least the minimum'), findsOneWidget);
+      expect(find.text('Enter contact phone'), findsOneWidget);
+      await t.enterText(field('priceMax'), '3000');
+      await t.enterText(field('Phone'), '0911000108');
+      await press(t, find.text('Save listing'));
+      final saved = Directory(d.prefs).spots.last;
+      expect(saved.isService, isTrue);
+      expect(saved.contactPhone, '911000108');
+      expect(saved.serviceAreas, ['Bole', 'Sebeta']);
+      expect(saved.isEmergency, isTrue);
+      expect(saved.priceLabel, '1,500–3,000 Birr');
+      await press(t, find.text('Edit').first);
+      await press(t, find.text('Starting from'));
+      await press(t, find.text('Both'));
+      await t.enterText(field('Address or landmark'), 'Sebeta');
+      await press(t, find.text('Save listing'));
+      final updated = Directory(d.prefs).spots.last;
+      expect(updated.id, saved.id);
+      expect(updated.serviceMode, 'both');
+      expect(updated.priceLabel, 'From 1,500 Birr');
+      expect(updated.priceMax, isNull);
+      expect(updated.serviceAreas, saved.serviceAreas);
+      expect(updated.isEmergency, isTrue);
+    },
+  );
+
+  testWidgets('Fixed menu items survive editing and appear on the place page', (
+    t,
+  ) async {
+    final d = await start(t);
+    await press(t, find.widgetWithText(NavigationDestination, 'My listings'));
+    await press(t, find.text('Edit').first);
+    expect(find.text('Service mode'), findsNothing);
+    await press(t, find.text('Add item'));
+    await t.enterText(find.byType(TextFormField).at(6), 'Tibs');
+    await t.enterText(find.byType(TextFormField).at(7), '355.50');
+    await press(t, find.text('Save listing'));
+    final item = Directory(d.prefs).shops.first.menu.single;
+    expect(item.name, 'Tibs');
+    expect(item.price, 355.50);
+    await press(t, find.widgetWithText(NavigationDestination, 'Explore'));
+    await press(t, find.text('Habesha Excellence'));
+    expect(find.text('Tibs'), findsOneWidget);
+    expect(find.text('355.50 Birr'), findsOneWidget);
+  });
+
+  testWidgets(
+    'Service visibility, assistant edits, activity and reviews share one listing',
+    (t) async {
+      final d = await start(
+        t,
+        api: fakeApi((payload) {
+          expect(payload['task'], 'owner');
+          final provider = payload['shops'].single;
+          expect(provider['id'], 'bole-plumber');
+          expect(provider['visible'], false);
+          expect(provider['serviceAreas'], contains('Yeka'));
+          expect(provider['viewsOnDevice'], 17);
+          if (payload['toolResults'] != null) {
+            return {'answer': 'Review the draft.'};
+          }
+          return {
+            'toolCalls': [
+              {
+                'name': 'update_shop',
+                'arguments': {
+                  'shopId': 'bole-plumber',
+                  'description': 'Plumbing and drain repairs.',
+                },
+              },
+            ],
+          };
+        }),
+      );
+      d.views['bole-plumber'] = 17;
+      d.addReview('bole-plumber', 5, 'Fixed our sink', 'Dani');
+      await press(t, find.widgetWithText(NavigationDestination, 'My listings'));
+      await t.enterText(find.byType(TextField), 'Gerji');
+      await t.pumpAndSettle();
+      await press(t, find.text('Visible in Explore'));
+      expect(d.ai.search('plumber near me'), isEmpty);
+      await press(t, find.byTooltip('Manage Dawit Mobile Plumbing'));
+      expect(find.text('Add map pin'), findsNothing);
+      await press(t, find.text('Shop assistant').last);
+      await t.enterText(
+        find.byType(TextField),
+        'Update my description to Plumbing and drain repairs.',
+      );
+      await press(t, find.byTooltip('Send'));
+      await press(t, find.text('Review changes'));
+      await press(t, find.text('Save listing'));
+      final provider = Directory(
+        d.prefs,
+      ).shops.singleWhere((s) => s.id == 'bole-plumber');
+      expect(provider.about, 'Plumbing and drain repairs.');
+      expect(provider.live, false);
+      expect(provider.mobileOnly, true);
+      expect(provider.serviceAreas, ['Bole', 'Gerji', 'Yeka']);
+      expect(provider.priceLabel, 'From 200 Birr');
+      expect(provider.isEmergency, true);
+      await t.pageBack();
+      await t.pumpAndSettle();
+      await press(t, find.text('Activity'));
+      await press(t, find.text('Dawit Mobile Plumbing'));
+      expect(find.text('Fixed our sink'), findsOneWidget);
     },
   );
 }

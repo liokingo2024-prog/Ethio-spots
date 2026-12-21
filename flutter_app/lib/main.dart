@@ -20,6 +20,7 @@ part 'i18n.dart';
 part 'discovery.dart';
 part 'details.dart';
 part 'studio.dart';
+part 'listing_widgets.dart';
 part 'onboarding.dart';
 part 'workspace.dart';
 part 'navigation.dart';
@@ -262,7 +263,7 @@ class _ShellState extends State<Shell> {
             children: [
               Discover(d),
               Collection(d, () => select(0)),
-              MyShops(d),
+              MyListings(d),
               Settings(d),
             ],
           ),

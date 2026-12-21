@@ -29,6 +29,8 @@ class _ShopAssistantState extends State<ShopAssistant> {
   String? pending, error;
   ChatTurn? replacing;
   final activity = <ToolActivity>[];
+  bool get localSearch =>
+      !widget.owner && selected == null && d.connection == null;
   bool get busy => pending != null;
   bool get adding => busy && replacing == null;
 
@@ -71,7 +73,7 @@ class _ShopAssistantState extends State<ShopAssistant> {
   Future<void> ask(String text, {ChatTurn? replace}) async {
     final question = text.trim();
     if (busy || question.isEmpty) return;
-    if (d.connection == null) {
+    if (d.connection == null && !localSearch) {
       input.text = question;
       await settings();
       return;
@@ -266,7 +268,7 @@ class _ShopAssistantState extends State<ShopAssistant> {
   Widget proposalButton(ChatProposal action) {
     final isReply = action is ReplyProposal;
     if (applied.contains(action)) {
-      return Text(isReply ? 'Reply posted' : 'Shop saved', style: strong);
+      return Text(isReply ? 'Reply posted' : 'Listing saved', style: strong);
     }
     return FilledButton.tonalIcon(
       onPressed: busy ? null : () => review(action),
@@ -307,7 +309,7 @@ class _ShopAssistantState extends State<ShopAssistant> {
         initialValue: shop,
         isExpanded: true,
         decoration: InputDecoration(
-          labelText: d.tr('Your shop', 'ሱቅዎ', 'Suuqii keessan'),
+          labelText: d.tr('Your listing', 'መዝገብዎ', 'Galmee keessan'),
         ),
         items: [
           for (final s in d.shops)
@@ -337,7 +339,11 @@ class _ShopAssistantState extends State<ShopAssistant> {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
-      subtitle: Text(shop.area, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: Text(
+        shop.locationLabel,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
     );
   }
 
@@ -355,18 +361,26 @@ class _ShopAssistantState extends State<ShopAssistant> {
         : selected == null
         ? [
             'Quiet coffee in Bole',
-            'An outdoor walk',
-            'Dinner with live music',
-            'Find spots nearby',
+            'Phone repair in Sebeta',
+            'Plumber near me',
+            if (!localSearch) ...[
+              'An outdoor walk',
+              'Dinner with live music',
+              'Find spots nearby',
+            ],
             'Open now',
           ]
         : [
-            'Opening hours',
+            if (selected!.isService) ...[
+              'Pricing',
+              'Service areas',
+            ] else
+              'Opening hours',
             'Payments',
             'Reviews',
-            'Where is it?',
+            if (!selected!.mobileOnly) 'Where is it?',
             'Contact',
-            'Get directions',
+            if (!selected!.mobileOnly) 'Get directions',
           ];
     return ListView(
       padding: const EdgeInsets.symmetric(vertical: 18),
@@ -382,7 +396,7 @@ class _ShopAssistantState extends State<ShopAssistant> {
         space,
         Text(
           widget.owner
-              ? 'How can I help your shop?'
+              ? 'How can I help with your listing?'
               : selected == null
               ? 'What would you like to find?'
               : 'What would you like to know?',
@@ -393,13 +407,13 @@ class _ShopAssistantState extends State<ShopAssistant> {
           widget.owner
               ? 'Ask about your listing, recent reviews or activity on this device.'
               : selected == null
-              ? 'Tell me what you have in mind. I can compare places, check hours and help narrow your choices.'
+              ? localSearch
+                    ? 'Search places and services on this device. Connect AI for conversation and follow-ups.'
+                    : 'I can compare places and services, check prices and help narrow your choices.'
               : 'Ask about this spot’s details and reviews.',
         ),
         space,
-        if (d.connection == null)
-          AiSetupPanel(settings)
-        else
+        if (localSearch || d.connection != null)
           Wrap(
             spacing: 8,
             runSpacing: 6,
@@ -408,6 +422,7 @@ class _ShopAssistantState extends State<ShopAssistant> {
                 ActionChip(label: Text(prompt), onPressed: () => ask(prompt)),
             ],
           ),
+        if (d.connection == null) ...[space, AiSetupPanel(settings)],
       ],
     );
   }
@@ -458,7 +473,9 @@ class _ShopAssistantState extends State<ShopAssistant> {
                     subtitle: Text(
                       [
                         s.category,
-                        s.area,
+                        s.locationLabel,
+                        if (s.isService) serviceModeLabel(d, s.serviceMode),
+                        if (s.priceLabel.isNotEmpty) servicePrice(d, s),
                         if (turn.distances[s.id] case final km?)
                           '${km.toStringAsFixed(2)} km',
                       ].join(' · '),
@@ -528,7 +545,7 @@ class _ShopAssistantState extends State<ShopAssistant> {
           ],
         ),
         actions: [
-          if (shop == null && !widget.owner)
+          if (shop == null && !widget.owner && !localSearch)
             IconButton(
               tooltip: 'Choose starting point',
               onPressed: busy ? null : () => chooseOrigin(),
@@ -672,7 +689,9 @@ class _ShopAssistantState extends State<ShopAssistant> {
                     padding: const EdgeInsets.symmetric(vertical: 10),
                     child: Text(
                       d.connection == null
-                          ? 'Connect a provider to chat'
+                          ? localSearch
+                                ? 'Local directory search'
+                                : 'Connect a provider to chat'
                           : '${d.connection!.provider.label} · Check important details with the shop',
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.bodySmall,

@@ -100,7 +100,7 @@ class _ShopTools implements AiTools {
     if (task == AiTask.explore) ...[
       _tool(
         'search_shops',
-        'Search the entire visible directory by name, area, category, payment or open now.',
+        'Search visible places and providers by name, area served, trade, category, payment or open now. Use for mobile providers without pins.',
         {'query': _string},
         ['query'],
       ),
@@ -279,7 +279,8 @@ class _ShopTools implements AiTools {
                 'area': s.area,
                 'category': s.category,
                 'rating': d.rating(s).toStringAsFixed(1),
-                'openNow': openNow(s, at: now),
+                ...s.listingFields,
+                if (!s.isService) 'openNow': openNow(s, at: now),
                 'payments': s.payments,
                 if (nearby)
                   'distanceKm': double.parse(
@@ -320,6 +321,11 @@ class _ShopTools implements AiTools {
         final from = args['fromShopId'] == null
             ? null
             : _shop(args['fromShopId']);
+        if (s.mobileOnly || (from?.mobileOnly ?? false)) {
+          throw const AiError(
+            'Mobile providers travel to the customer and have no public address.',
+          );
+        }
         directions[s] = from;
         return {
           if (from != null) 'from': from.name,

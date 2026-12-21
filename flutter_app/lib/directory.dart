@@ -10,6 +10,7 @@ import 'embeddings.dart';
 
 part 'shop_ai.dart';
 part 'listing_draft.dart';
+part 'listing.dart';
 part 'assistant_data.dart';
 part 'assistant_tools.dart';
 
@@ -125,7 +126,16 @@ class Spot {
     this.stars = 0,
     this.owned = false,
     this.live = true,
-    this.phone = '',
+    String phone = '',
+    this.listingType = 'place',
+    this.serviceMode,
+    this.serviceAreas = const [],
+    this.priceType,
+    this.priceMin,
+    this.priceMax,
+    this.isEmergency = false,
+    String? contactPhone,
+    this.menu = const [],
     this.telegram = '',
     this.whatsapp = '',
     this.image = '',
@@ -135,7 +145,48 @@ class Spot {
     double? latitude,
     double? longitude,
     this.ownerName = '',
-  }) : _pin = MapPoint.validated(latitude, longitude);
+  }) : phone = listingType == 'service' ? contactPhone ?? phone : phone,
+       contactPhone = listingType == 'service'
+           ? contactPhone ?? phone
+           : contactPhone,
+       _pin = MapPoint.validated(latitude, longitude);
+  final String listingType;
+  final String? serviceMode, priceType, contactPhone;
+  final List<String> serviceAreas;
+  final num? priceMin, priceMax;
+  final bool isEmergency;
+  final List<ListingItem> menu;
+
+  bool get isService => listingType == 'service';
+  bool get mobileOnly => isService && serviceMode == 'mobile';
+  String get locationLabel =>
+      mobileOnly && serviceAreas.isNotEmpty ? serviceAreas.join(', ') : area;
+  String get priceLabel {
+    final min = priceMin;
+    if (min == null) return '';
+    final value = formatBirr(min);
+    return switch (priceType) {
+      'starting_from' => 'From $value Birr',
+      'range' when priceMax != null => '$value–${formatBirr(priceMax!)} Birr',
+      'fixed' => '$value Birr',
+      _ => '',
+    };
+  }
+
+  Map<String, Object> get listingFields => {
+    'listingType': listingType,
+    if (isService) ...{
+      'serviceMode': serviceMode ?? 'on_site',
+      'serviceAreas': serviceAreas,
+      'isEmergency': isEmergency,
+    },
+    if (priceType != null) 'priceType': priceType!,
+    if (priceMin != null) 'priceMin': priceMin!,
+    if (priceMax != null) 'priceMax': priceMax!,
+    if (!isService && menu.isNotEmpty)
+      'menu': menu.map((item) => item.toJson()).toList(),
+  };
+
   final String id,
       name,
       category,
@@ -159,7 +210,9 @@ class Spot {
   double get longitude => (_pin ?? MapPoint.cityCenter).longitude;
   final String ownerName;
 
-  String get address => landmark.isEmpty
+  String get address => isService
+      ? '$locationLabel, Ethiopia'
+      : landmark.isEmpty
       ? '$area, Addis Ababa, Ethiopia'
       : '$landmark, $area, Addis Ababa, Ethiopia';
 
@@ -174,6 +227,8 @@ class Spot {
     'owned': owned,
     'live': live,
     'phone': phone,
+    ...listingFields,
+    if (contactPhone != null) 'contactPhone': contactPhone,
     'telegram': telegram,
     'whatsapp': whatsapp,
     'image': image,
@@ -214,6 +269,18 @@ class Spot {
       owned: m['owned'] ?? false,
       live: m['live'] ?? true,
       phone: m['phone'] ?? '',
+      listingType: m['listingType'] ?? 'place',
+      serviceMode: m['serviceMode'],
+      serviceAreas: List<String>.from(m['serviceAreas'] ?? const []),
+      priceType: m['priceType'],
+      priceMin: m['priceMin'],
+      priceMax: m['priceMax'],
+      isEmergency: m['isEmergency'] ?? false,
+      contactPhone: m['contactPhone'],
+      menu: [
+        for (final row in m['menu'] ?? const [])
+          ListingItem(row['name'], row['price']),
+      ],
       telegram: m['telegram'] ?? '',
       whatsapp: m['whatsapp'] ?? '',
       image: m['image'] ?? '',
@@ -451,6 +518,7 @@ class Directory extends ChangeNotifier {
         'Closed',
       ],
     ),
+    ..._sampleProviders(),
   ];
   var reviews = [
     Review(
@@ -537,6 +605,13 @@ class Directory extends ChangeNotifier {
     spots = [
       for (final s in data['spots']) Spot.fromJson(s, sample: samples[s['id']]),
     ];
+    // Seed legacy installations once. A deleted example must stay deleted.
+    if (data['serviceSamplesAdded'] != true) {
+      final ids = spots.map((s) => s.id).toSet();
+      spots.addAll(
+        samples.values.where((s) => s.isService && !ids.contains(s.id)),
+      );
+    }
     reviews = [for (final r in data['reviews']) Review.fromJson(r)];
     saved = Set<String>.from(data['saved']);
     views = Map<String, int>.from(data['views']);
@@ -577,7 +652,7 @@ class Directory extends ChangeNotifier {
   }
 
   void setShopPin(Spot shop, MapPoint pin) {
-    if (!shop.owned || !spots.contains(shop)) return;
+    if (!shop.owned || shop.mobileOnly || !spots.contains(shop)) return;
     shop._pin = pin;
     persist();
   }
@@ -630,6 +705,7 @@ class Directory extends ChangeNotifier {
         'directory.v1',
         jsonEncode({
           'spots': spots,
+          'serviceSamplesAdded': true,
           'reviews': reviews,
           'saved': saved.toList(),
           'dark': dark,

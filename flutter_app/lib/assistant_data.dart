@@ -52,12 +52,13 @@ class DirectoryAssistant {
       'id': s.id,
       'name': s.name,
       'category': s.category,
+      ...s.listingFields,
       'area': s.area,
       'landmark': s.landmark,
       'description': _clip(s.about, 750),
       'payments': s.payments,
-      'openNow': openNow(s, at: now),
-      if (s.hours.length == days.length)
+      if (!s.isService) 'openNow': openNow(s, at: now),
+      if (!s.isService && s.hours.length == days.length)
         'hours': Map.fromIterables(days, s.hours),
       if (d.rating(s) > 0)
         'rating': double.parse(d.rating(s).toStringAsFixed(1)),
@@ -92,12 +93,38 @@ class DirectoryAssistant {
     List<ChatTurn> history = const [],
     void Function(ToolActivity)? onActivity,
   }) async {
-    final connection = _connection;
     final task = owner
         ? AiTask.owner
         : shop != null
         ? AiTask.shop
         : AiTask.explore;
+    // Only public discovery has a local fallback. Owner actions require an API.
+    if (task == AiTask.explore && d.connection == null && d.onboarded) {
+      final matches = d.ai.search(question).take(5).toList();
+      final nearby = RegExp(
+        r'near me|nearby',
+        caseSensitive: false,
+      ).hasMatch(question);
+      final answer = matches.isEmpty
+          ? d.tr(
+              'No matches. Try another service or area.',
+              'ሌላ አገልግሎት ወይም አካባቢ ይሞክሩ።',
+              'Tajaajila ykn naannoo biraa yaali.',
+            )
+          : nearby
+          ? d.tr(
+              'Check the listed areas or include your area in the search. Distance is unknown.',
+              'የተዘረዘሩትን አካባቢዎች ይመልከቱ። ርቀቱ አይታወቅም።',
+              'Naannolee tarreeffaman ilaali. Fageenyi hin beekamu.',
+            )
+          : d.tr(
+              'Matches from this device',
+              'በዚህ መሣሪያ የተገኙ',
+              'Bu’aa meeshaa kanaa',
+            );
+      return ChatTurn(question, answer, matches);
+    }
+    final connection = _connection;
     final now = addisTime();
     final recent = history.reversed.take(6).toList().reversed;
     final List<Spot> shops;
@@ -114,14 +141,11 @@ class DirectoryAssistant {
       final live = d.spots.where((s) => s.live).toList();
       // Keep the prompt bounded in larger directories. Include the most recent
       // recommendations for follow-ups, then rank candidates using local search.
-      shops = live.length <= 40
-          ? live
-          : <Spot>{
-              if (history.isNotEmpty)
-                ...history.last.matches.where(live.contains),
-              ...d.ai.search(question, at: now, allowSaved: false),
-              ...live,
-            }.take(40).toList();
+      shops = <Spot>{
+        if (history.isNotEmpty) ...history.last.matches.where(live.contains),
+        ...d.ai.search(question, at: now, allowSaved: false),
+        ...live,
+      }.take(40).toList();
     }
 
     final tools = _ShopTools(

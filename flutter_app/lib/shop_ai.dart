@@ -4,6 +4,7 @@ part of 'directory.dart';
 DateTime addisTime() => DateTime.now().toUtc().add(const Duration(hours: 3));
 
 bool openNow(Spot spot, {DateTime? at}) {
+  if (spot.isService) return spot.isEmergency;
   final time = at ?? addisTime();
   final minutes = time.hour * 60 + time.minute;
   bool covers(int day, {required bool yesterday}) {
@@ -25,6 +26,10 @@ bool openNow(Spot spot, {DateTime? at}) {
 String _normalize(String text) => text
     .toLowerCase()
     .replaceAll('é', 'e')
+    .replaceAll(RegExp(r'\bplumbers?\b'), 'plumbing')
+    .replaceAll(RegExp(r'\belectricians?\b'), 'electrical')
+    .replaceAll(RegExp(r'\bmechanics\b'), 'mechanic')
+    .replaceAll(RegExp(r'\brepairs\b'), 'repair')
     .replaceAll(RegExp(r'm[ -]?pesa'), 'mpesa')
     .replaceAll(RegExp(r'cbe[ -]?birr'), 'cbebirr')
     .replaceAll(RegExp(r'tele[ -]?birr'), 'telebirr')
@@ -100,7 +105,7 @@ class ShopAI {
       ('a an the some can i me my for to in at near nearby where what which is '
               'are please find show want looking recommend good with that take takes '
               'accept accepts pay by and or open now saved best highest top rated '
-              'places place spots shops addis ababa')
+              'places place spots shops addis ababa need provider providers')
           .split(' ')
           .toSet();
 
@@ -113,6 +118,10 @@ class ShopAI {
     DateTime? at,
   }) {
     final query = _normalize(input);
+    const serviceTerms = {'service', 'services', 'አገልግሎቶች', 'tajaajiloota'};
+    final words = query.split(' ');
+    final servicesOnly =
+        category == 'Services' || words.any(serviceTerms.contains);
     final live = directory.spots.where((s) => s.live);
     final saved = allowSaved && (sort == 2 || _contains(query, 'saved'));
     final now = _contains(query, 'open now') || _contains(query, 'open');
@@ -121,7 +130,8 @@ class ShopAI {
         .toList();
     final areas =
         live
-            .map((s) => _normalize(s.area))
+            .expand((s) => [s.area, ...s.serviceAreas])
+            .map(_normalize)
             .where(
               (area) =>
                   area.isNotEmpty &&
@@ -137,18 +147,19 @@ class ShopAI {
         _contains(query, 'best') ||
         _contains(query, 'top rated') ||
         _contains(query, 'highest rated');
-    final terms = query
-        .split(' ')
+    final terms = words
         .where(
           (word) =>
               word.isNotEmpty &&
               !_filler.contains(word) &&
+              !serviceTerms.contains(word) &&
               (area == null || !_contains(area, word)) &&
               !payments.any((p) => _normalize(p) == word),
         )
         .toSet();
     if (terms.isEmpty &&
         query.isNotEmpty &&
+        !servicesOnly &&
         area == null &&
         payments.isEmpty &&
         !now &&
@@ -166,17 +177,35 @@ class ShopAI {
     final results = <(Spot, double)>[];
     final time = at ?? addisTime();
     for (final s in live) {
-      if (category.isNotEmpty && category != s.category) continue;
+      if (servicesOnly && !s.isService) continue;
+      if (category.isNotEmpty &&
+          category != 'Services' &&
+          category != s.category) {
+        continue;
+      }
       if (saved && !directory.saved.contains(s.id)) continue;
       if (now && !openNow(s, at: time)) continue;
       if (!payments.every(s.payments.contains)) continue;
       final name = _normalize(s.name);
-      final address = _normalize('${s.area} ${s.landmark}');
+      final address = _normalize(
+        [s.area, s.landmark, ...s.serviceAreas].join(' '),
+      );
       if (area != null && !_contains(address, area)) continue;
       double score = 0;
       if (query.isNotEmpty) {
-        final fields =
-            '$name $address ${_normalize(s.category)} ${_normalize(s.about)}';
+        final fields = _normalize(
+          [
+            s.name,
+            address,
+            s.category,
+            s.about,
+            if (s.isService) 'service services',
+            if (s.isService && s.serviceMode != 'on_site')
+              'mobile comes to you',
+            if (s.isEmergency) 'emergency on call 24/7',
+            for (final item in s.menu) item.name,
+          ].join(' '),
+        );
         if (name.contains(query)) score += 8;
         if (fields.contains(query)) score += 4;
         if (terms.isNotEmpty) {

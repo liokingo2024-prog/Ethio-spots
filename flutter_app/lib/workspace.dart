@@ -91,7 +91,7 @@ class _InboxState extends State<Inbox> {
                 prefixIcon: Icon(Icons.storefront_outlined),
               ),
               items: [
-                DropdownMenuItem(value: '', child: Text(t(d, 'allShops'))),
+                DropdownMenuItem(value: '', child: Text(t(d, 'allListings'))),
                 for (final shop in d.shops)
                   DropdownMenuItem(
                     value: shop.id,

@@ -121,7 +121,7 @@ void main() {
   );
 
   testWidgets(
-    'My location in My shops saves a new shop and renders its pin after reload',
+    'My location in My listings saves a new shop and renders its pin after reload',
     (t) async {
       await t.pumpWidget(
         MaterialApp(
@@ -151,7 +151,7 @@ void main() {
       expect(gps.requests, 1);
       expect(find.text('9.0300° N, 38.7800° E'), findsOneWidget);
       await tap(t, find.text('Save pin'));
-      await tap(t, find.text('Save shop'));
+      await tap(t, find.text('Save listing'));
       final saved = Directory(d.prefs);
       final s = saved.spots.last;
       expect(s.name, 'Cafe');

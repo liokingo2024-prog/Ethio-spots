@@ -5,9 +5,9 @@ part of 'main.dart';
 const appStrings = <String, List<String>>{
   'shopLocation': ['Shop location', 'የሱቁ መገኛ', 'Bakka suuqii'],
   'businessHours': ['Business hours', 'የሥራ ሰዓት', 'Sa’aatii hojii'],
-  'myShops': ['My shops', 'ሱቆቼ', 'Suuqota koo'],
-  'allShops': ['All shops', 'ሁሉም ሱቆች', 'Suuqota hunda'],
-  'addShop': ['Add shop', 'ሱቅ ጨምር', 'Suuqii dabali'],
+  'myListings': ['My listings', 'መዝገቦቼ', 'Galmeewwan koo'],
+  'allListings': ['All listings', 'ሁሉም መዝገቦች', 'Galmeewwan hunda'],
+  'addListing': ['Add listing', 'መዝገብ ጨምር', 'Galmee dabali'],
   'shopAssistant': ['Shop assistant', 'የሱቅ ረዳት', 'Gargaaraa suuqii'],
   'reviews': ['Reviews', 'አስተያየቶች', 'Yaadawwan'],
   'activity': ['Activity', 'እንቅስቃሴ', 'Sochii'],

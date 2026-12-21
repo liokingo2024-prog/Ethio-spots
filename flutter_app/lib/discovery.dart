@@ -8,6 +8,7 @@ class SpotImage extends StatelessWidget {
     if (spot.image.isNotEmpty) {
       return Image.memory(base64Decode(spot.image), fit: BoxFit.cover);
     }
+    if (spot.isService) return _ServiceImage(spot.category);
     if (spot.photo < 0) {
       return Image.asset('assets/highlands.jpg', fit: BoxFit.cover);
     }
@@ -223,6 +224,7 @@ class _DiscoverState extends State<Discover> {
           children: [
             for (final name in [
               '',
+              'Services',
               ...categories.where((c) => all.any((s) => s.category == c)),
             ])
               Padding(
@@ -236,12 +238,18 @@ class _DiscoverState extends State<Discover> {
                   avatar: Icon(
                     name.isEmpty
                         ? Icons.grid_view_rounded
+                        : name == 'Services'
+                        ? Icons.home_repair_service_outlined
                         : categoryIcons[categories.indexOf(name)],
                     size: 17,
                     color: category == name ? scheme.onPrimary : scheme.primary,
                   ),
                   label: Text(
-                    name.isEmpty ? d.tr('All', 'ሁሉም', 'Hunda') : name,
+                    name.isEmpty
+                        ? d.tr('All', 'ሁሉም', 'Hunda')
+                        : name == 'Services'
+                        ? d.tr('Services', 'አገልግሎቶች', 'Tajaajiloota')
+                        : name,
                     style: strong.copyWith(
                       color: category == name
                           ? scheme.onPrimary
@@ -267,7 +275,11 @@ class _DiscoverState extends State<Discover> {
                       'ተወዳጅ ቦታዎች',
                       'Bakkeewwan jaallataman',
                     )
-                  : '${spots.length} places',
+                  : d.tr(
+                      '${spots.length} results',
+                      '${spots.length} ውጤቶች',
+                      'Bu’aa ${spots.length}',
+                    ),
               style: display(24),
             ),
           ),
@@ -302,7 +314,7 @@ class _DiscoverState extends State<Discover> {
               space,
               const Icon(Icons.travel_explore, size: 50),
               space,
-              Text('No places found', style: display(22)),
+              Text('No listings found', style: display(22)),
               TextButton(
                 onPressed: () => setState(() {
                   search.clear();
@@ -412,11 +424,13 @@ class _SavedCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final rating = d.rating(s);
-    final (action, icon) = switch (s.category) {
-      'Nature' => ('Book a Guide', Icons.hiking),
-      'Culture' => ('View Exhibition', Icons.museum_outlined),
-      _ => ('Get Directions', Icons.near_me_outlined),
-    };
+    final (action, icon) = s.isService
+        ? ('View service', Icons.home_repair_service_outlined)
+        : switch (s.category) {
+            'Nature' => ('Book a Guide', Icons.hiking),
+            'Culture' => ('View Exhibition', Icons.museum_outlined),
+            _ => ('Get Directions', Icons.near_me_outlined),
+          };
     void details() {
       d.views[s.id] = (d.views[s.id] ?? 0) + 1;
       d.persist();
@@ -510,12 +524,13 @@ class _SavedCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${s.area} · ${s.category}',
+                  '${s.locationLabel} · ${s.category}',
                   style: TextStyle(
                     fontSize: 12,
                     color: scheme.onSurfaceVariant,
                   ),
                 ),
+                if (s.isService) _ServiceSummary(d, s),
                 const SizedBox(height: 6),
                 Text(
                   s.about,
@@ -752,7 +767,7 @@ class SpotCard extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      s.area,
+                      s.locationLabel,
                       style: const TextStyle(fontSize: 12),
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -768,6 +783,7 @@ class SpotCard extends StatelessWidget {
                 ],
               ),
             ],
+            if (s.isService) _ServiceSummary(d, s),
           ],
         ),
       ),
