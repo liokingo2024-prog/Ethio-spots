@@ -47,8 +47,15 @@ const categoryIcons = [
   Icons.hardware_outlined,
 ];
 
-Widget menuButton(BuildContext context) => IconButton(
-  tooltip: 'Open menu',
+Widget menuButton(BuildContext context, Directory d) => IconButton.filledTonal(
+  style: IconButton.styleFrom(
+    backgroundColor: Theme.of(
+      context,
+    ).colorScheme.primary.withValues(alpha: .1),
+    foregroundColor: Theme.of(context).colorScheme.primary,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+  ),
+  tooltip: d.tr('Open menu', 'ምናሌውን ክፈት', 'Baafata bani'),
   icon: const Icon(Icons.menu_rounded),
   onPressed: () => Scaffold.of(context).openDrawer(),
 );
@@ -91,12 +98,7 @@ class _DiscoverState extends State<Discover> {
     return PageList(width: 1040, [
       Row(
         children: [
-          menuButton(context),
-          const CircleAvatar(
-            radius: 17,
-            backgroundColor: pine,
-            child: Icon(Icons.location_on_rounded, size: 23, color: gold),
-          ),
+          menuButton(context, d),
           gutter,
           Expanded(
             child: FittedBox(
@@ -109,38 +111,39 @@ class _DiscoverState extends State<Discover> {
             ),
           ),
           gutter,
-          const Icon(Icons.near_me_outlined, size: 16),
-          const SizedBox(width: 5),
-          const Text('Addis Ababa', style: strong),
-        ],
-      ),
-      const SizedBox(height: 24),
-      Row(
-        children: [
-          Expanded(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                d.tr('Explore Addis', 'አዲስ አበባን ያስሱ', 'Finfinnee sakatta’i'),
-                style: display(39),
-              ),
-            ),
-          ),
-          gutter,
           FilledButton.tonalIcon(
             onPressed: () =>
                 open(context, ShopAssistant(d, initial: search.text)),
-            icon: const Icon(Icons.auto_awesome_rounded, size: 17),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(48, 44),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              backgroundColor: pine,
+              foregroundColor: paper,
+            ),
+            icon: const _ShopIcon.assistant(color: gold, size: 19),
             label: Text(d.tr('AI chat', 'AI ውይይት', 'Haasawa AI')),
           ),
         ],
+      ),
+      space,
+      FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Text(
+          d.tr('Explore Ethiopia', 'ኢትዮጵያን ያስሱ', 'Itoophiyaa sakatta’i'),
+          style: display(38),
+        ),
       ),
       space,
       TextField(
         controller: search,
         onChanged: (_) => setState(() {}),
         decoration: InputDecoration(
+          hintStyle: TextStyle(
+            color: scheme.onSurfaceVariant,
+            fontSize: 14,
+            fontVariations: const [FontVariation('wght', 500)],
+          ),
           hintText: d.tr(
             'Try “coffee in Bole” or “open now”',
             'ቦታ፣ ምግብ፣ ቡና ይፈልጉ',
@@ -300,7 +303,7 @@ class Collection extends StatelessWidget {
       space,
       Row(
         children: [
-          menuButton(context),
+          menuButton(context, d),
           gutter,
           Text(
             d.tr('Saved spots', 'የተቀመጡ ቦታዎች', 'Bakkeewwan kuufaman'),
@@ -333,8 +336,12 @@ class Collection extends StatelessWidget {
               space,
               Text('No spots saved yet', style: display(23)),
               space,
-              const Text(
-                'Start exploring Addis to build your personal collection.',
+              Text(
+                d.tr(
+                  'Explore Ethiopia and save your favorite places.',
+                  'ኢትዮጵያን ያስሱ፣ የሚወዷቸውንም ቦታዎች ያስቀምጡ።',
+                  'Itoophiyaa sakatta’i, bakkeewwan jaallattu kuusi.',
+                ),
                 textAlign: TextAlign.center,
               ),
               space,
@@ -473,7 +480,10 @@ class _SavedCard extends StatelessWidget {
               children: [
                 Text(
                   '${s.area} · ${s.category}',
-                  style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: scheme.onSurfaceVariant,
+                  ),
                 ),
                 const SizedBox(height: 6),
                 Text(

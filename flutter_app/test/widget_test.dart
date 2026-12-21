@@ -364,7 +364,7 @@ void main() {
     await t.enterText(find.byType(TextField).at(1), '911234567');
     await press(t, find.text('Grant Permission'));
     await press(t, find.text('Continue'));
-    expect(find.text('Explore Addis'), findsOneWidget);
+    expect(find.text('Explore Ethiopia'), findsOneWidget);
     expect(Directory(d.prefs).accountName, 'Almaz Tesfaye');
     expect(Directory(d.prefs).onboarded, isTrue);
   });
@@ -677,4 +677,62 @@ void main() {
       expect(t.takeException(), isNull);
     }
   });
+  testWidgets(
+    'Drawer uses the same destinations and active tab as the bottom bar',
+    (t) async {
+      await start(t);
+      expect(find.text('Explore Ethiopia'), findsOneWidget);
+      expect(find.text('Addis Ababa'), findsNothing);
+      await press(t, find.byTooltip('Open menu'));
+      for (final name in ['Explore', 'Saved', 'My shops', 'Profile']) {
+        expect(find.widgetWithText(ListTile, name), findsOneWidget);
+      }
+      expect(
+        t.widget<ListTile>(find.widgetWithText(ListTile, 'Explore')).selected,
+        isTrue,
+      );
+      await press(t, find.widgetWithText(ListTile, 'Saved'));
+      expect(
+        t.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+        1,
+      );
+      expect(find.text('No spots saved yet'), findsOneWidget);
+      await press(t, find.byTooltip('Open menu'));
+      expect(
+        t.widget<ListTile>(find.widgetWithText(ListTile, 'Saved')).selected,
+        isTrue,
+      );
+      await press(t, find.widgetWithText(ListTile, 'Profile'));
+      expect(
+        t.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+        3,
+      );
+    },
+  );
+
+  testWidgets(
+    'Drawer language, theme and AI settings work on a narrow screen',
+    (t) async {
+      final d = await start(t, width: 320);
+      await press(t, find.byTooltip('Open menu'));
+      await press(t, find.text('Dark mode'));
+      expect(d.dark, isTrue);
+      await press(t, find.text('Language'));
+      await press(t, find.text('አማርኛ').last);
+      expect(Directory(d.prefs).language, 1);
+      await press(t, find.byTooltip('ምናሌውን ዝጋ'));
+      expect(find.text('ኢትዮጵያን ያስሱ'), findsOneWidget);
+      await press(t, find.byTooltip('ምናሌውን ክፈት'));
+      await press(t, find.text('ቋንቋ'));
+      await press(t, find.text('Afaan Oromoo').last);
+      await press(t, find.text('Qindaa’ina AI'));
+      expect(find.byType(AiSettings), findsOneWidget);
+      await t.pageBack();
+      await t.pumpAndSettle();
+      expect(find.text('Itoophiyaa sakatta’i'), findsOneWidget);
+      await press(t, find.widgetWithText(NavigationDestination, 'Eenyummaa'));
+      expect(find.text('Afaan Oromoo'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    },
+  );
 }

@@ -1,0 +1,340 @@
+part of 'main.dart';
+
+typedef _Destination = ({String name, IconData icon, IconData selected});
+
+List<_Destination> _destinations(Directory d) => [
+  (
+    name: d.tr('Explore', 'ያስሱ', 'Sakatta’i'),
+    icon: Icons.explore_outlined,
+    selected: Icons.explore_rounded,
+  ),
+  (
+    name: d.tr('Saved', 'የተቀመጡ', 'Kuufame'),
+    icon: Icons.bookmark_border_rounded,
+    selected: Icons.bookmark_rounded,
+  ),
+  (
+    name: t(d, 'myShops'),
+    icon: Icons.storefront_outlined,
+    selected: Icons.storefront_rounded,
+  ),
+  (
+    name: d.tr('Profile', 'መገለጫ', 'Eenyummaa'),
+    icon: Icons.person_outline_rounded,
+    selected: Icons.person_rounded,
+  ),
+];
+
+class _AppNavigation extends StatelessWidget {
+  final List<_Destination> destinations;
+  final int index;
+  final ValueChanged<int> onTab;
+  const _AppNavigation(this.destinations, this.index, this.onTab);
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return SafeArea(
+      minimum: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+      child: Center(
+        heightFactor: 1,
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 680),
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: scheme.surface,
+            borderRadius: BorderRadius.circular(26),
+            border: Border.all(
+              color: scheme.outlineVariant.withValues(alpha: .45),
+            ),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x15102d23),
+                blurRadius: 17,
+                offset: Offset(0, 3),
+              ),
+            ],
+          ),
+          child: NavigationBarTheme(
+            data: NavigationBarThemeData(
+              iconTheme: WidgetStateProperty.resolveWith(
+                (states) => IconThemeData(
+                  color: states.contains(WidgetState.selected)
+                      ? gold
+                      : scheme.onSurfaceVariant,
+                  size: 24,
+                ),
+              ),
+              labelTextStyle: WidgetStateProperty.resolveWith((states) {
+                final selected = states.contains(WidgetState.selected);
+                return strong.copyWith(
+                  color: selected ? scheme.primary : scheme.onSurfaceVariant,
+                  fontSize: MediaQuery.sizeOf(context).width < 360 ? 10 : 11.5,
+                  fontVariations: [FontVariation('wght', selected ? 800 : 600)],
+                );
+              }),
+            ),
+            child: NavigationBar(
+              height: 72,
+              elevation: 0,
+              backgroundColor: Colors.transparent,
+              indicatorColor: pine,
+              indicatorShape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+              selectedIndex: index,
+              onDestinationSelected: onTab,
+              destinations: [
+                for (final dest in destinations)
+                  NavigationDestination(
+                    icon: Icon(dest.icon),
+                    selectedIcon: Icon(dest.selected),
+                    label: dest.name,
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AppDrawer extends StatelessWidget {
+  final Directory d;
+  final List<_Destination> destinations;
+  final int index;
+  final ValueChanged<int> onTab;
+  const _AppDrawer(this.d, this.destinations, this.index, this.onTab);
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final saved = d.spots.where((s) => s.live && d.saved.contains(s.id)).length;
+    final counts = {1: saved, 2: d.shops.length};
+    final style = strong.copyWith(fontSize: 15);
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(16),
+    );
+    return Drawer(
+      backgroundColor: scheme.surface,
+      clipBehavior: Clip.antiAlias,
+      child: SafeArea(
+        top: false,
+        child: ListView(
+          padding: EdgeInsets.zero,
+          children: [
+            _DrawerHeader(d),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 16, 14, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final (i, dest) in destinations.indexed)
+                    ListTile(
+                      shape: shape,
+                      selected: i == index,
+                      selectedColor: scheme.primary,
+                      selectedTileColor: scheme.primary.withValues(alpha: .12),
+                      leading: Icon(i == index ? dest.selected : dest.icon),
+                      title: Text(dest.name, style: style),
+                      trailing: counts.containsKey(i)
+                          ? Text(
+                              '${counts[i]}',
+                              style: strong.copyWith(
+                                color: scheme.onSurfaceVariant,
+                                fontSize: 13,
+                              ),
+                            )
+                          : null,
+                      onTap: () {
+                        Navigator.pop(context);
+                        onTab(i);
+                      },
+                    ),
+                  const Divider(height: 28, indent: 16, endIndent: 16),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+                    child: Text(
+                      d.tr('Preferences', 'ምርጫዎች', 'Filannoowwan'),
+                      style: strong.copyWith(
+                        fontSize: 13,
+                        color: scheme.primary,
+                      ),
+                    ),
+                  ),
+                  PopupMenuButton<int>(
+                    tooltip: d.tr(
+                      'Change language',
+                      'ቋንቋ ቀይር',
+                      'Afaan jijjiiri',
+                    ),
+                    initialValue: d.language,
+                    onSelected: (value) {
+                      d.language = value;
+                      d.persist();
+                    },
+                    itemBuilder: (_) => [
+                      for (final (i, language) in languages.indexed)
+                        PopupMenuItem(
+                          value: i,
+                          child: Row(
+                            children: [
+                              Expanded(child: Text(language, style: strong)),
+                              if (d.language == i)
+                                Icon(
+                                  Icons.check_rounded,
+                                  color: scheme.primary,
+                                ),
+                            ],
+                          ),
+                        ),
+                    ],
+                    child: ListTile(
+                      leading: const Icon(Icons.language_rounded),
+                      title: Text(
+                        d.tr('Language', 'ቋንቋ', 'Afaan'),
+                        style: style,
+                      ),
+                      subtitle: Text(
+                        languages[d.language],
+                        style: strong.copyWith(
+                          fontSize: 12,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                      trailing: const Icon(Icons.unfold_more_rounded),
+                    ),
+                  ),
+                  SwitchListTile(
+                    secondary: const Icon(Icons.dark_mode_outlined),
+                    title: Text(
+                      d.tr('Dark mode', 'ጨለማ ገጽታ', 'Haala dukkanaa'),
+                      style: style,
+                    ),
+                    value: d.dark,
+                    onChanged: (value) {
+                      d.dark = value;
+                      d.persist();
+                    },
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.tune_rounded),
+                    title: Text(aiSettingsTitle(d), style: style),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () {
+                      Navigator.pop(context);
+                      open(context, AiSettings(d));
+                    },
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.info_outline_rounded),
+                    title: Text(
+                      d.tr(
+                        'About Ethio-spots',
+                        'ስለ Ethio-spots',
+                        'Waa’ee Ethio-spots',
+                      ),
+                      style: style,
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => aboutApp(context, d),
+                  ),
+                  const Divider(height: 20, indent: 16, endIndent: 16),
+                  ListTile(
+                    leading: Icon(Icons.logout_rounded, color: scheme.error),
+                    title: Text(
+                      d.tr('Sign out', 'ውጣ', 'Ba’i'),
+                      style: style.copyWith(color: scheme.error),
+                    ),
+                    onTap: () {
+                      Navigator.pop(context);
+                      d.signOut();
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DrawerHeader extends StatelessWidget {
+  final Directory d;
+  const _DrawerHeader(this.d);
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: const BoxDecoration(
+      color: pine,
+      image: DecorationImage(
+        image: AssetImage('assets/highlands.jpg'),
+        fit: BoxFit.cover,
+      ),
+    ),
+    child: DecoratedBox(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0x3304231b), Color(0xf506382b)],
+        ),
+      ),
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 12, 12, 18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const CircleAvatar(
+                    radius: 20,
+                    backgroundColor: pine,
+                    child: Icon(Icons.location_on_rounded, color: gold),
+                  ),
+                  const Spacer(),
+                  IconButton(
+                    tooltip: d.tr('Close menu', 'ምናሌውን ዝጋ', 'Baafata cufi'),
+                    style: IconButton.styleFrom(
+                      backgroundColor: Colors.black38,
+                      foregroundColor: Colors.white,
+                    ),
+                    icon: const Icon(Icons.close_rounded, size: 20),
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                ],
+              ),
+              space,
+              Text(
+                'Ethio-spots',
+                style: display(30).copyWith(color: Colors.white),
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  const Icon(Icons.offline_pin_outlined, size: 16, color: gold),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      d.tr(
+                        'Directory available offline',
+                        'ማውጫው ያለ ኢንተርኔት ይሰራል',
+                        'Galmeen interneetii malee ni hojjeta',
+                      ),
+                      style: strong.copyWith(fontSize: 12, color: paper),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}

@@ -376,7 +376,7 @@ class _ShopAssistantState extends State<ShopAssistant> {
           child: CircleAvatar(
             backgroundColor: pine,
             radius: 25,
-            child: Icon(Icons.auto_awesome, color: gold),
+            child: _ShopIcon.assistant(),
           ),
         ),
         space,
@@ -507,10 +507,25 @@ class _ShopAssistantState extends State<ShopAssistant> {
     final shop = selected;
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          shop == null && !widget.owner
-              ? d.tr('AI chat', 'AI ውይይት', 'Haasawa AI')
-              : t(d, 'shopAssistant'),
+        title: Row(
+          children: [
+            _ShopIcon.assistant(
+              color: Theme.of(context).colorScheme.primary,
+              size: 22,
+            ),
+            gutter,
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  shop == null && !widget.owner
+                      ? d.tr('AI chat', 'AI ውይይት', 'Haasawa AI')
+                      : t(d, 'shopAssistant'),
+                  style: display(23),
+                ),
+              ),
+            ),
+          ],
         ),
         actions: [
           if (shop == null && !widget.owner)

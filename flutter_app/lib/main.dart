@@ -21,6 +21,7 @@ part 'details.dart';
 part 'studio.dart';
 part 'onboarding.dart';
 part 'workspace.dart';
+part 'navigation.dart';
 part 'map.dart';
 part 'shop_directions.dart';
 part 'assistant.dart';
@@ -215,6 +216,7 @@ class _ShellState extends State<Shell> {
   @override
   Widget build(BuildContext context) {
     final d = widget.data;
+    final destinations = _destinations(d);
     return PopScope(
       canPop: index == 0,
       onPopInvokedWithResult: (didPop, _) {
@@ -222,7 +224,7 @@ class _ShellState extends State<Shell> {
       },
       child: Scaffold(
         key: scaffoldKey,
-        drawer: AppDrawer(d, onTab: select),
+        drawer: _AppDrawer(d, destinations, index, select),
         body: SafeArea(
           bottom: false,
           child: IndexedStack(
@@ -235,37 +237,7 @@ class _ShellState extends State<Shell> {
             ],
           ),
         ),
-        bottomNavigationBar: NavigationBar(
-          height: 72,
-          backgroundColor: Theme.of(context).colorScheme.surface,
-          indicatorColor: Theme.of(
-            context,
-          ).colorScheme.primary.withValues(alpha: .13),
-          selectedIndex: index,
-          onDestinationSelected: select,
-          destinations: [
-            NavigationDestination(
-              icon: const Icon(Icons.explore_outlined),
-              selectedIcon: const Icon(Icons.explore),
-              label: d.tr('Explore', 'ያስሱ', 'Sakatta’i'),
-            ),
-            NavigationDestination(
-              icon: const Icon(Icons.bookmark_border_rounded),
-              selectedIcon: const Icon(Icons.bookmark_rounded),
-              label: d.tr('Saved', 'የተቀመጡ', 'Kuufame'),
-            ),
-            NavigationDestination(
-              icon: const Icon(Icons.storefront_outlined),
-              selectedIcon: const Icon(Icons.store_rounded),
-              label: t(d, 'myShops'),
-            ),
-            NavigationDestination(
-              icon: const Icon(Icons.person_outline),
-              selectedIcon: const Icon(Icons.person),
-              label: d.tr('Profile', 'መገለጫ', 'Eenyummaa'),
-            ),
-          ],
-        ),
+        bottomNavigationBar: _AppNavigation(destinations, index, select),
       ),
     );
   }
@@ -359,6 +331,7 @@ class Settings extends StatelessWidget {
             },
           ),
           DropdownButtonFormField<int>(
+            key: ValueKey(d.language),
             isExpanded: true,
             initialValue: d.language,
             decoration: InputDecoration(
@@ -377,7 +350,7 @@ class Settings extends StatelessWidget {
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.info_outline),
             title: const Text('About Ethio-spots'),
-            onTap: () => aboutApp(context),
+            onTap: () => aboutApp(context, d),
           ),
         ],
       ),

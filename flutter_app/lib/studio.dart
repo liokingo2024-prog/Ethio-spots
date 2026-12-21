@@ -22,6 +22,67 @@ Future<String?> pickPhoto(BuildContext context) async {
   }
 }
 
+// Draw the two shop symbols directly so they also work with cached web icon fonts.
+class _ShopIcon extends StatelessWidget {
+  final bool chart;
+  final Color color;
+  final double size;
+
+  const _ShopIcon.activity({this.color = gold, this.size = 25}) : chart = true;
+  const _ShopIcon.assistant({this.color = gold, this.size = 25})
+    : chart = false;
+
+  @override
+  Widget build(BuildContext context) =>
+      CustomPaint(size: Size.square(size), painter: _ShopSymbol(chart, color));
+}
+
+class _ShopSymbol extends CustomPainter {
+  final bool chart;
+  final Color color;
+  const _ShopSymbol(this.chart, this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 24, size.height / 24);
+    final paint = Paint()..color = color;
+    if (chart) {
+      for (final (x, top) in const [(2.0, 12.0), (9.5, 7.0), (17.0, 2.0)]) {
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTRB(x, top, x + 5, 22),
+            const Radius.circular(1.8),
+          ),
+          paint,
+        );
+      }
+      return;
+    }
+
+    void star(double x, double y, double radius) {
+      final r = radius * .25;
+      canvas.drawPath(
+        Path()
+          ..moveTo(x, y - radius)
+          ..quadraticBezierTo(x + r, y - r, x + radius, y)
+          ..quadraticBezierTo(x + r, y + r, x, y + radius)
+          ..quadraticBezierTo(x - r, y + r, x - radius, y)
+          ..quadraticBezierTo(x - r, y - r, x, y - radius)
+          ..close(),
+        paint,
+      );
+    }
+
+    star(9.5, 13, 9.5);
+    star(19, 5, 5);
+    star(20.5, 19.5, 3.5);
+  }
+
+  @override
+  bool shouldRepaint(_ShopSymbol old) =>
+      old.chart != chart || old.color != color;
+}
+
 class MyShops extends StatefulWidget {
   final Directory d;
   const MyShops(this.d, {super.key});
@@ -55,7 +116,7 @@ class _MyShopsState extends State<MyShops> {
 
   Widget shortcut(
     String name,
-    IconData icon,
+    Widget icon,
     VoidCallback action, {
     int count = 0,
   }) => Expanded(
@@ -68,10 +129,10 @@ class _MyShopsState extends State<MyShops> {
             Badge.count(
               count: count,
               isLabelVisible: count > 0,
-              backgroundColor: gold,
+              backgroundColor: paper,
               textColor: pine,
               textStyle: strong.copyWith(fontSize: 11),
-              child: Icon(icon, color: paper, size: 23),
+              child: icon,
             ),
             const SizedBox(height: 7),
             Text(
@@ -160,20 +221,20 @@ class _MyShopsState extends State<MyShops> {
           children: [
             shortcut(
               t(d, 'reviews'),
-              Icons.forum_outlined,
+              const Icon(Icons.forum_outlined, color: gold, size: 25),
               () => open(context, Inbox(d)),
               count: unanswered,
             ),
             divider,
             shortcut(
               t(d, 'activity'),
-              Icons.bar_chart_rounded,
+              const _ShopIcon.activity(),
               () => open(context, ShopActivity(d)),
             ),
             divider,
             shortcut(
               t(d, 'shopAssistant'),
-              Icons.auto_awesome_outlined,
+              const _ShopIcon.assistant(),
               () => open(context, ShopAssistant(d, owner: true)),
             ),
           ],
@@ -338,17 +399,17 @@ class _ShopCard extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final actions = [
       (
-        Icons.visibility_outlined,
+        Icon(Icons.visibility_outlined, color: scheme.primary, size: 20),
         d.tr('Preview listing', 'የሱቁን ገጽ ይመልከቱ', 'Fuula suuqii ilaali'),
         () => open(context, Details(d, shop)),
       ),
       (
-        Icons.forum_outlined,
+        Icon(Icons.forum_outlined, color: scheme.primary, size: 20),
         t(d, 'reviews'),
         () => open(context, Inbox(d, shop: shop)),
       ),
       (
-        Icons.pin_drop_outlined,
+        Icon(Icons.pin_drop_outlined, color: scheme.primary, size: 20),
         shop.hasPin
             ? d.tr(
                 'Move map pin',
@@ -359,12 +420,12 @@ class _ShopCard extends StatelessWidget {
         () => setPin(context),
       ),
       (
-        Icons.auto_awesome_outlined,
+        _ShopIcon.assistant(color: scheme.primary, size: 20),
         t(d, 'shopAssistant'),
         () => open(context, ShopAssistant(d, owner: true, spot: shop)),
       ),
       (
-        Icons.delete_outline,
+        Icon(Icons.delete_outline, color: scheme.error, size: 20),
         d.tr('Delete shop', 'ሱቅ ሰርዝ', 'Suuqii haqi'),
         () => delete(context),
       ),
@@ -423,13 +484,7 @@ class _ShopCard extends StatelessWidget {
                       value: action,
                       child: Row(
                         children: [
-                          Icon(
-                            icon,
-                            size: 20,
-                            color: icon == Icons.delete_outline
-                                ? scheme.error
-                                : scheme.primary,
-                          ),
+                          icon,
                           gutter,
                           Flexible(child: Text(title)),
                         ],
