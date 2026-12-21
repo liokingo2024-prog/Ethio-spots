@@ -23,7 +23,18 @@ class _AiSettingsState extends State<AiSettings> {
         ? current!.endpoint.toString()
         : '',
   );
-  bool busy = false;
+  late final baseUrl = TextEditingController(
+    text: current?.server?.baseUrl ?? OpenAiServer.defaultUrl,
+  );
+  bool connecting = false;
+  bool fetching = false;
+  bool get busy => connecting || fetching;
+  bool get compatible => provider == AiProvider.openAI;
+  bool get canReuse =>
+      current?.provider == provider &&
+      (!compatible || current?.server?.baseUrl == baseUrl.text.trim());
+  List<String> models = const [];
+  String? modelError;
   String? error;
   bool get firebase => provider == AiProvider.firebase;
 
@@ -32,18 +43,63 @@ class _AiSettingsState extends State<AiSettings> {
     secret.dispose();
     model.dispose();
     endpoint.dispose();
+    baseUrl.dispose();
     super.dispose();
+  }
+
+  OpenAiServer get server => canReuse && secret.text.isEmpty
+      ? current!.server!
+      : OpenAiServer(baseUrl.text, secret.text);
+
+  void invalidateModels() {
+    models = const [];
+    modelError = null;
+    error = null;
+  }
+
+  Future<void> pickModel({bool refresh = false}) async {
+    FocusScope.of(context).unfocus();
+    if (refresh || models.isEmpty) {
+      setState(() {
+        fetching = true;
+        invalidateModels();
+      });
+      try {
+        final result = await widget.d.api.fetchModels(server);
+        if (!mounted) return;
+        models = result;
+      } on AiError catch (e) {
+        if (mounted) setState(() => modelError = e.message);
+        return;
+      } finally {
+        if (mounted) setState(() => fetching = false);
+      }
+    }
+    if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => _ModelPicker(models, model.text),
+    );
+    if (selected != null && mounted) {
+      setState(() {
+        model.text = selected;
+        error = null;
+      });
+    }
   }
 
   Future<void> connect() async {
     FocusScope.of(context).unfocus();
     setState(() {
       error = null;
-      busy = true;
+      connecting = true;
     });
     try {
-      final connection =
-          !firebase && current?.provider == provider && secret.text.isEmpty
+      final connection = compatible
+          ? server.selectModel(model.text)
+          : !firebase && canReuse && secret.text.isEmpty
           ? current!.withModel(model.text)
           : AiConnection(
               provider: provider,
@@ -59,7 +115,7 @@ class _AiSettingsState extends State<AiSettings> {
     } on AiError catch (e) {
       if (mounted) setState(() => error = e.message);
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted) setState(() => connecting = false);
     }
   }
 
@@ -93,7 +149,7 @@ class _AiSettingsState extends State<AiSettings> {
                     model.text = current?.provider == next
                         ? current!.model
                         : next.defaultModel;
-                    error = null;
+                    invalidateModels();
                   });
                 },
         ),
@@ -115,8 +171,30 @@ class _AiSettingsState extends State<AiSettings> {
             'Use a trusted HTTPS function that keeps your provider key on the server. The app sends no API key to this URL.',
           ),
         ] else ...[
+          if (compatible) ...[
+            TextField(
+              controller: baseUrl,
+              enabled: !busy,
+              autocorrect: false,
+              enableSuggestions: false,
+              keyboardType: TextInputType.url,
+              decoration: const InputDecoration(
+                labelText: 'Base URL',
+                hintText: 'https://api.openai.com/v1',
+                helperText:
+                    'Include the API prefix, such as /v1. Changing the URL clears the typed key.',
+                helperMaxLines: 3,
+              ),
+              onChanged: (_) => setState(() {
+                secret.clear();
+                invalidateModels();
+              }),
+            ),
+            space,
+          ],
           TextField(
             controller: secret,
+            onChanged: (_) => setState(invalidateModels),
             enabled: !busy,
             obscureText: true,
             autocorrect: false,
@@ -124,13 +202,50 @@ class _AiSettingsState extends State<AiSettings> {
             enableIMEPersonalizedLearning: false,
             decoration: InputDecoration(
               labelText: 'Test API key',
-              hintText: current?.provider == provider
+              hintText: canReuse
                   ? 'Leave blank to reuse this session’s key'
+                  : compatible
+                  ? 'Key for this server'
                   : 'Paste your ${provider.label} key',
               prefixIcon: const Icon(Icons.key_outlined),
             ),
           ),
-          space,
+          if (compatible)
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Flexible(
+                  child: TextButton.icon(
+                    onPressed: busy ? null : () => pickModel(),
+                    icon: fetching
+                        ? const SizedBox.square(
+                            dimension: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.list_alt_outlined),
+                    label: Text(
+                      fetching
+                          ? 'Fetching models…'
+                          : models.isEmpty
+                          ? 'Fetch models'
+                          : 'Choose model (${models.length})',
+                    ),
+                  ),
+                ),
+                if (models.isNotEmpty)
+                  IconButton(
+                    onPressed: busy ? null : () => pickModel(refresh: true),
+                    tooltip: 'Refresh models',
+                    icon: const Icon(Icons.refresh),
+                  ),
+              ],
+            ),
+          if (modelError != null)
+            Text(
+              '$modelError You can also enter a model ID manually.',
+              style: TextStyle(color: scheme.error),
+            ),
+          if (!compatible || modelError != null) space,
           TextField(
             controller: model,
             enabled: !busy,
@@ -165,13 +280,13 @@ class _AiSettingsState extends State<AiSettings> {
         ],
         FilledButton.icon(
           onPressed: busy ? null : connect,
-          icon: busy
+          icon: connecting
               ? const SizedBox.square(
                   dimension: 18,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
               : const Icon(Icons.bolt),
-          label: Text(busy ? 'Testing connection…' : 'Test and connect'),
+          label: Text(connecting ? 'Testing connection…' : 'Test and connect'),
         ),
         const SizedBox(height: 8),
         const Text(
@@ -196,6 +311,81 @@ class _AiSettingsState extends State<AiSettings> {
           ),
         ],
       ]),
+    );
+  }
+}
+
+class _ModelPicker extends StatefulWidget {
+  final List<String> models;
+  final String selected;
+  const _ModelPicker(this.models, this.selected);
+
+  @override
+  State<_ModelPicker> createState() => _ModelPickerState();
+}
+
+class _ModelPickerState extends State<_ModelPicker> {
+  String filter = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final visible = widget.models
+        .where((id) => id.toLowerCase().contains(filter))
+        .toList();
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: FractionallySizedBox(
+        heightFactor: .8,
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    Expanded(child: Text('Choose a model', style: display(24))),
+                    IconButton(
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(Icons.close),
+                      tooltip: 'Close',
+                    ),
+                  ],
+                ),
+                TextField(
+                  decoration: const InputDecoration(
+                    hintText: 'Search models',
+                    prefixIcon: Icon(Icons.search),
+                  ),
+                  onChanged: (value) =>
+                      setState(() => filter = value.trim().toLowerCase()),
+                ),
+                const SizedBox(height: 8),
+                Expanded(
+                  child: visible.isEmpty
+                      ? const Center(child: Text('No matching models'))
+                      : ListView.builder(
+                          keyboardDismissBehavior:
+                              ScrollViewKeyboardDismissBehavior.onDrag,
+                          itemCount: visible.length,
+                          itemBuilder: (context, index) {
+                            final id = visible[index];
+                            return ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: Text(id),
+                              trailing: id == widget.selected
+                                  ? const Icon(Icons.check)
+                                  : null,
+                              onTap: () => Navigator.pop(context, id),
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

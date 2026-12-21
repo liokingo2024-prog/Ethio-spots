@@ -5,7 +5,7 @@ import 'package:http/http.dart' as http;
 
 enum AiProvider {
   gemini('Gemini', 'gemini-2.5-flash'),
-  openAI('OpenAI', 'gpt-4o-mini'),
+  openAI('OpenAI compatible', 'gpt-4o-mini'),
   firebase('Firebase HTTPS', '');
 
   const AiProvider(this.label, this.defaultModel);
@@ -21,21 +21,89 @@ class AiError implements Exception {
   static const missing = AiError('Connect a provider in AI settings first.');
 }
 
-/// A test key can only be sent to the corresponding provider's fixed host.
-/// Firebase receives the application payload and owns its credentials.
+/// Keep credentials tied to a single base URL, including any gateway prefix.
+class OpenAiServer {
+  static const defaultUrl = 'https://api.openai.com/v1';
+  final String baseUrl;
+  final String _key;
+  const OpenAiServer._(this.baseUrl, this._key);
+
+  factory OpenAiServer(String url, String key) {
+    final raw = url.trim();
+    final uri = Uri.tryParse(raw);
+    if (uri == null ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasQuery ||
+        uri.hasFragment ||
+        raw.contains(RegExp(r'[\s\\]')) ||
+        !(uri.scheme == 'https' ||
+            (uri.scheme == 'http' &&
+                const {'localhost', '127.0.0.1', '::1'}.contains(uri.host)))) {
+      throw const AiError(
+        'Enter an HTTPS base URL without credentials, query parameters or fragments.',
+      );
+    }
+    final base = uri.toString().replaceFirst(RegExp(r'/+$'), '');
+    if (base.endsWith('/chat/completions') || base.endsWith('/models')) {
+      throw const AiError(
+        'Enter the base URL only. Remove /chat/completions or /models.',
+      );
+    }
+    key = key.trim();
+    if (key.isNotEmpty || uri.host == 'api.openai.com') _validateKey(key);
+    return OpenAiServer._(base, key);
+  }
+
+  void _authorize(http.Request request) {
+    if (_key.isNotEmpty) request.headers['Authorization'] = 'Bearer $_key';
+  }
+
+  AiConnection selectModel(String name) {
+    final id = name.trim();
+    if (!validId(id)) throw const AiError('Enter a valid model ID.');
+    return AiConnection._(
+      AiProvider.openAI,
+      id,
+      '',
+      Uri.parse('$baseUrl/chat/completions'),
+      this,
+    );
+  }
+
+  static bool validId(String id) =>
+      id.isNotEmpty &&
+      id.length <= 512 &&
+      !RegExp(r'[\x00-\x1F\x7F]').hasMatch(id);
+}
+
+void _validateKey(String key) {
+  if (key.isEmpty || !RegExp(r'^[!-~]+$').hasMatch(key)) {
+    throw const AiError('Enter a test API key without spaces.');
+  }
+}
+
 class AiConnection {
   final AiProvider provider;
   final String model;
   final String _key;
   final Uri endpoint;
+  final OpenAiServer? server;
 
-  const AiConnection._(this.provider, this.model, this._key, this.endpoint);
+  const AiConnection._(
+    this.provider,
+    this.model,
+    this._key,
+    this.endpoint, [
+    this.server,
+  ]);
 
   factory AiConnection({
     required AiProvider provider,
     String key = '',
     String model = '',
     String url = '',
+    String baseUrl = OpenAiServer.defaultUrl,
   }) {
     if (provider == AiProvider.firebase) {
       final uri = Uri.tryParse(url.trim());
@@ -51,29 +119,29 @@ class AiConnection {
       }
       return AiConnection._(provider, '', '', uri);
     }
-    key = key.trim();
-    if (key.isEmpty || !RegExp(r'^[!-~]+$').hasMatch(key)) {
-      throw const AiError('Enter a test API key without spaces.');
+    if (provider == AiProvider.openAI) {
+      return OpenAiServer(baseUrl, key).selectModel(model);
     }
+    key = key.trim();
+    _validateKey(key);
     model = model.trim();
     if (!RegExp(r'^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,119}$').hasMatch(model)) {
       throw const AiError('Enter a valid model ID.');
     }
-    final endpoint = provider == AiProvider.gemini
-        ? Uri.https(
-            'generativelanguage.googleapis.com',
-            '/v1beta/models/$model:generateContent',
-          )
-        : Uri.https('api.openai.com', '/v1/chat/completions');
+    final endpoint = Uri.https(
+      'generativelanguage.googleapis.com',
+      '/v1beta/models/$model:generateContent',
+    );
     return AiConnection._(provider, model, key, endpoint);
   }
 
   AiConnection withModel(String name) =>
+      server?.selectModel(name) ??
       AiConnection(provider: provider, model: name, key: _key);
 
   String get label => provider == AiProvider.firebase
       ? 'Firebase · ${endpoint.host}'
-      : '${provider.label} · $model';
+      : '${server == null ? provider.label : endpoint.host} · $model';
 
   static AiConnection? get buildDefault {
     const url = String.fromEnvironment('FIREBASE_AI_URL');
@@ -162,19 +230,41 @@ class AiApi {
           'generationConfig': {'responseMimeType': 'application/json'},
         });
       case AiProvider.openAI:
-        request.headers['Authorization'] = 'Bearer ${connection._key}';
+        connection.server!._authorize(request);
         request.body = jsonEncode({
           'model': connection.model,
           'messages': [
             {'role': 'system', 'content': instructions},
             {'role': 'user', 'content': jsonEncode(input)},
           ],
-          'response_format': {'type': 'json_object'},
+          // Some compatible servers reject the optional JSON mode parameter.
+          if (connection.server!.baseUrl == OpenAiServer.defaultUrl)
+            'response_format': {'type': 'json_object'},
         });
       case AiProvider.firebase:
         request.body = jsonEncode(input);
     }
 
+    return _decode(provider, await _send(request));
+  }
+
+  Future<List<String>> fetchModels(OpenAiServer server) async {
+    final request = http.Request('GET', Uri.parse('${server.baseUrl}/models'))
+      ..followRedirects = false;
+    server._authorize(request);
+    final response = await _send(request);
+    if (response case {'data': List items}) {
+      final ids = <String>{
+        for (final item in items)
+          if (item case {'id': String id} when OpenAiServer.validId(id.trim()))
+            id.trim(),
+      };
+      if (ids.isNotEmpty) return ids.toList()..sort();
+    }
+    throw const AiError('The server returned no model IDs.');
+  }
+
+  Future<Object?> _send(http.Request request) async {
     final client = _createClient();
     try {
       final response = await client
@@ -192,7 +282,7 @@ class AiApi {
           _ => 'The AI service is unavailable. Please try again later.',
         });
       }
-      return _decode(provider, jsonDecode(utf8.decode(response.bodyBytes)));
+      return jsonDecode(utf8.decode(response.bodyBytes));
     } on TimeoutException {
       throw const AiError('The AI request timed out. Please try again.');
     } on FormatException {
@@ -229,7 +319,17 @@ class AiApi {
       } else {
         throw AiError.invalid;
       }
-      value = jsonDecode(content);
+      // A few compatible servers wrap otherwise valid JSON in Markdown.
+      final text = content.trim();
+      final block = RegExp(
+        r'^```(?:json)?\s*([\s\S]*?)\s*```$',
+        caseSensitive: false,
+      ).firstMatch(text);
+      try {
+        value = jsonDecode(block?[1] ?? text);
+      } on FormatException {
+        throw AiError.invalid;
+      }
     }
     if (value is! Map<String, dynamic>) throw AiError.invalid;
     return value;

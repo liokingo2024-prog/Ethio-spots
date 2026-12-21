@@ -28,13 +28,22 @@ Build a static web version with `flutter build web`. Serve the contents of `buil
 
 ## API chat and shop drafts
 
-Open **Profile → AI settings** or **Explore → AI chat → Set up AI**. Choose Gemini or OpenAI, enter a temporary test key, check the model ID for your account and tap **Test and connect**. The test sends a small request with no directory data. The provider may charge for requests. Keys stay in memory for this session and clear on disconnect, sign-out or restart. Use test keys only on trusted devices. A browser user can inspect network requests.
+Open **Profile → AI settings** or **Explore → AI chat → Set up AI**. Choose **Gemini** or **OpenAI compatible**, enter a temporary test key, check the model ID for your account and tap **Test and connect**. The test sends a small request with no directory data. The provider may charge for requests. Keys stay in memory for this session and clear on disconnect, sign-out or restart. Use test keys only on trusted devices. A browser user can inspect network requests.
 
 - **Explore → AI chat** opens a conversation. Try “I need a quiet café in Bole” followed by “Which of those take M-Pesa?” Tap a recommendation to open the actual listing. Typing in search and opening chat make no AI calls. Sending a message or tapping a suggestion does.
 - **Ask about this spot** on a detail page uses the selected listing and review excerpts. **Studio → Shop assistant** adds activity and review counts from the selected owned shop. Switching shops clears the conversation.
 - **Draft with AI** is available during owner onboarding and in **Studio → Add shop**. Try “Mimi Coffee in Bole, serving espresso and fresh pastries. We accept Telebirr and cash.” Select **Generate draft**, review the proposal, then **Apply draft**. Existing manual entries take priority. Check the hours, payments and map pin before saving. A draft request includes notes and selected form fields. No listing is published automatically.
 
 Explore sends up to 40 visible listings from the current local directory, with short review excerpts. For larger directories it prioritizes recent recommendations and local search results. Chat includes up to six previous exchanges. The app excludes profile details, reviewer names, photos and private shop activity from discovery requests. Your messages, notes, public listing text and reviews may themselves contain personal data. Avoid entering secrets. Connected providers process submitted content under their own terms. Generated text can be wrong. Recommendation cards use only IDs from the supplied visible listings.
+
+### OpenAI-compatible servers
+
+1. Choose **OpenAI compatible**. Leave **Base URL** at `https://api.openai.com/v1` for OpenAI or enter the trusted server’s full API prefix, such as `https://gateway.example.com/api/v1`. Changing the URL clears the typed key. The app reuses a session key only for the same base URL.
+2. Enter the server’s API key. Custom servers that accept unauthenticated calls can use a blank key.
+3. Tap **Fetch models** to load `GET {base}/models`. Search for a chat model and select its ID. You can also type an ID directly if the server does not list models. The refresh button reloads the list.
+4. Tap **Test and connect**. Chat, shop assistance and drafts use `POST {base}/chat/completions`. The model must follow JSON output instructions. The server receives the supplied key as a bearer token on both requests.
+
+Use HTTPS. For local development, HTTP loopback addresses are accepted if the platform permits them. For web builds, the server must allow CORS for the app origin, GET, POST, OPTIONS and the Authorization and Content-Type headers.
 
 ### Connecting your Firebase endpoint
 
