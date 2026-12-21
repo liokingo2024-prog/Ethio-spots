@@ -55,9 +55,36 @@ void main() {
       expect(results[1]['result']['phone'], '+251911778899');
       expect(results[2]['result']['reviews'].first['text'], contains('coffee'));
       expect(results[3]['result']['shops'], hasLength(2));
-      expect(turn.directions.single.id, 'lalibela');
+      expect(turn.directions.keys.single.id, 'lalibela');
       expect(turn.matches.map((s) => s.id), ['distant', 'lalibela']);
       expect(jsonEncode(results), isNot(contains('ownerName')));
+    },
+  );
+
+  test(
+    'directions allow a public named start only in Explore and keep pins private',
+    () async {
+      calls = [
+        call('get_directions', {'shopId': 'tomoca', 'fromShopId': 'museum'}),
+      ];
+      final turn = await d.assistant.chat(
+        'Museum to Tomoca',
+        origin: const MapPoint(9.123, 38.456),
+      );
+      final entry = turn.directions.entries.single;
+      expect(entry.key.id, 'tomoca');
+      expect(entry.value!.id, 'museum');
+      expect(results.single['result']['from'], 'National Museum');
+      expect(jsonEncode(results), isNot(contains('9.123')));
+      expect(jsonEncode(results), isNot(contains('9.0363')));
+      expect(
+        (await d.assistant.chat('from museum', shop: entry.key)).directions,
+        isEmpty,
+      );
+      calls = [
+        call('get_directions', {'shopId': 'tomoca', 'fromShopId': 'souvenirs'}),
+      ];
+      expect((await d.assistant.chat('hidden start')).directions, isEmpty);
     },
   );
 

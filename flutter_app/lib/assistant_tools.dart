@@ -107,7 +107,7 @@ class _ShopTools implements AiTools {
   final void Function(ToolActivity)? onActivity;
   final activity = <ToolActivity>[];
   final found = <Spot>{};
-  final directions = <Spot>{};
+  final directions = <Spot, Spot?>{};
   final distances = <String, double>{};
   ChatProposal? proposal;
   bool needsPin = false;
@@ -155,8 +155,9 @@ class _ShopTools implements AiTools {
       ),
       _tool(
         'get_directions',
-        'Offer a Google Maps directions button for the selected destination.',
-        _id,
+        'Show an in-app directions map and a Google Maps link to shopId. '
+            'If available, use fromShopId only when the user names a starting shop.',
+        {..._id, if (task == AiTask.explore) 'fromShopId': _string},
         ['shopId'],
       ),
     ],
@@ -333,11 +334,18 @@ class _ShopTools implements AiTools {
         };
       case 'get_directions':
         final s = _shop(args['shopId']);
-        directions.add(s);
+        final from = args['fromShopId'] == null
+            ? null
+            : _shop(args['fromShopId']);
+        directions[s] = from;
         return {
+          if (from != null) 'from': from.name,
+          'hasDestinationPin': s.hasPin,
+          'hasStartPin': from != null ? from.hasPin : origin != null,
           'destination': s.name,
           'address': s.address,
-          'status': 'Directions button ready. User must tap it.',
+          'status':
+              'Directions card ready. The user can open Google Maps. Preview requires both pins.',
         };
       case 'create_shop':
       case 'update_shop':

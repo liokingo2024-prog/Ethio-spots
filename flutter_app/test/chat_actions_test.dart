@@ -169,6 +169,31 @@ void main() {
     expect(find.text('Answer 1'), findsNothing);
   });
 
+  testWidgets(
+    'an edited named start stays with its directions after a follow-up',
+    (t) async {
+      await mount(t, (request) {
+        if (request['question'] == 'More') return {'answer': 'More results'};
+        if (request.containsKey('toolResults')) return {'answer': 'Your route'};
+        return tool('get_directions', {
+          'shopId': 'tomoca',
+          'fromShopId': 'museum',
+        });
+      });
+      await submit(t, 'From the museum to Tomoca');
+      await tap(t, find.text('National Museum'));
+      await t.tapAt(
+        t.getRect(find.byType(MapView)).center + const Offset(-40, 0),
+      );
+      await t.pumpAndSettle();
+      await tap(t, find.text('Save pin'));
+      expect(find.text('Your pin'), findsOneWidget);
+      await submit(t, 'More');
+      expect(find.text('More results'), findsOneWidget);
+      expect(find.text('Your pin'), findsOneWidget);
+    },
+  );
+
   testWidgets('pin picker retries nearby search, directions require a tap', (
     t,
   ) async {
@@ -185,6 +210,9 @@ void main() {
     expect(find.text('Starting point'), findsOneWidget);
     await tap(t, find.text('Save pin'));
     expect(find.text('Directions to Tomoca Coffee'), findsOneWidget);
+    expect(t.widget<MapView>(find.byType(MapView)).start, isNotNull);
+    expect(find.text('Open in Google Maps'), findsOneWidget);
+    expect(find.text('Show driving route'), findsOneWidget);
   });
 
   testWidgets(

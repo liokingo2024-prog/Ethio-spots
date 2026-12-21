@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart'
-    show LicenseRegistry, LicenseEntryWithLineBreaks;
+    show LicenseRegistry, LicenseEntryWithLineBreaks, kIsWeb;
 import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,6 +10,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'ai_api.dart';
 import 'directory.dart';
+import 'directions.dart';
 import 'embeddings.dart';
 
 part 'i18n.dart';
@@ -19,6 +20,7 @@ part 'studio.dart';
 part 'onboarding.dart';
 part 'workspace.dart';
 part 'map.dart';
+part 'shop_directions.dart';
 part 'assistant.dart';
 part 'assistant_activity.dart';
 part 'ai_settings.dart';

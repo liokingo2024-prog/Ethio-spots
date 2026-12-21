@@ -20,14 +20,6 @@ class Details extends StatelessWidget {
   final Spot spot;
   const Details(this.d, this.spot, {super.key});
 
-  void _directions(BuildContext context, Spot s) => launchUri(
-    context,
-    Uri.https('www.google.com', '/maps/dir/', {
-      'api': '1',
-      'destination': s.address,
-    }),
-  );
-
   void _call(BuildContext context, Spot s) =>
       launchUri(context, Uri.parse('tel:+251${s.phone}'));
 
@@ -98,10 +90,7 @@ class Details extends StatelessWidget {
                               ),
                             );
                             if (context.mounted) {
-                              message(
-                                context,
-                                'Copied place summary to share',
-                              );
+                              message(context, 'Copied place summary to share');
                             }
                           },
                           icon: const Icon(Icons.ios_share_rounded, size: 20),
@@ -380,46 +369,7 @@ class Details extends StatelessWidget {
                       ]),
                       _ReviewSection(d: d, s: s),
                       PageList([
-                        Panel(
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(16),
-                                child: MapView(
-                                  latitude: s.latitude,
-                                  longitude: s.longitude,
-                                  height: 210,
-                                  zoom: 15,
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                              Row(
-                                children: [
-                                  Icon(
-                                    Icons.my_location_rounded,
-                                    size: 16,
-                                    color: scheme.primary,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                    child: Text(
-                                      '${s.latitude.toStringAsFixed(4)}° N, ${s.longitude.toStringAsFixed(4)}° E',
-                                      style: strong.copyWith(fontSize: 12),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              space,
-                              Text('Location & Directions', style: display(22)),
-                              const SizedBox(height: 4),
-                              Text(
-                                '${s.area}, Addis Ababa, Ethiopia',
-                                style: TextStyle(color: scheme.onSurfaceVariant),
-                              ),
-                            ],
-                          ),
-                        ),
+                        Panel(ShopDirections(shop: s, details: true)),
                         Panel(
                           Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -433,43 +383,31 @@ class Details extends StatelessWidget {
                                 style: const TextStyle(height: 1.45),
                               ),
                               space,
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: FilledButton.icon(
-                                      onPressed: () => _directions(context, s),
-                                      icon: const Icon(Icons.directions),
-                                      label: const Text(
-                                        'Directions',
-                                        overflow: TextOverflow.ellipsis,
+                              Align(
+                                alignment: Alignment.centerLeft,
+                                child: Tooltip(
+                                  message: 'Copy address',
+                                  child: OutlinedButton.icon(
+                                    style: OutlinedButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
                                       ),
                                     ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Tooltip(
-                                    message: 'Copy address',
-                                    child: OutlinedButton.icon(
-                                      style: OutlinedButton.styleFrom(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 14,
-                                        ),
-                                      ),
-                                      onPressed: () async {
-                                        await Clipboard.setData(
-                                          ClipboardData(text: s.address),
-                                        );
-                                        if (context.mounted) {
-                                          message(context, 'Address copied');
-                                        }
-                                      },
-                                      icon: const Icon(
-                                        Icons.copy_rounded,
-                                        size: 18,
-                                      ),
-                                      label: const Text('Copy'),
+                                    onPressed: () async {
+                                      await Clipboard.setData(
+                                        ClipboardData(text: s.address),
+                                      );
+                                      if (context.mounted) {
+                                        message(context, 'Address copied');
+                                      }
+                                    },
+                                    icon: const Icon(
+                                      Icons.copy_rounded,
+                                      size: 18,
                                     ),
+                                    label: const Text('Copy'),
                                   ),
-                                ],
+                                ),
                               ),
                             ],
                           ),
@@ -560,10 +498,9 @@ class _ReviewSectionState extends State<_ReviewSection> {
                     children: [
                       Text(
                         avg == 0 ? '—' : avg.toStringAsFixed(1),
-                        style: display(46).copyWith(
-                          color: gold,
-                          fontWeight: FontWeight.w800,
-                        ),
+                        style: display(
+                          46,
+                        ).copyWith(color: gold, fontWeight: FontWeight.w800),
                       ),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -790,10 +727,7 @@ class _ReviewSectionState extends State<_ReviewSection> {
               Expanded(child: Text('All Reviews', style: display(22))),
               Text(
                 'Sort by: Newest',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: scheme.onSurfaceVariant,
-                ),
+                style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
               ),
             ],
           ),

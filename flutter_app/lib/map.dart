@@ -23,6 +23,8 @@ class MapView extends StatefulWidget {
   final double height;
   final int zoom;
   final bool pickable;
+  final MapPoint? start;
+  final List<MapPoint> road;
   final ValueChanged<MapPoint>? onPick;
   const MapView({
     super.key,
@@ -32,6 +34,8 @@ class MapView extends StatefulWidget {
     this.zoom = 14,
     this.pickable = false,
     this.onPick,
+    this.start,
+    this.road = const [],
   });
   @override
   State<MapView> createState() => _MapViewState();
@@ -44,12 +48,48 @@ class _MapViewState extends State<MapView> {
   late double _lng = widget.longitude;
   late int _zoom = widget.zoom.clamp(3, 18).toInt();
   int _pinchBaseZoom = 14;
+  Size? _fitted;
+
+  // Fit the entire road, including detours. Leave room for the controls on
+  // the right and the attribution below. Keep manual pans until refitted.
+  void _fitRoute(Size size) {
+    final start = widget.start;
+    if (start == null || _fitted == size) return;
+    _fitted = size;
+    _zoom = 0;
+    final destination = _toPixel(widget.latitude, widget.longitude);
+    var bounds = Rect.fromPoints(
+      destination,
+      _toPixel(start.latitude, start.longitude),
+    );
+    for (final point in widget.road) {
+      final p = _toPixel(point.latitude, point.longitude);
+      bounds = bounds.expandToInclude(Rect.fromPoints(p, p));
+    }
+    final scale = math.min(
+      math.max(1.0, size.width - 108) / math.max(.0001, bounds.width),
+      math.max(1.0, size.height - 90) / math.max(.0001, bounds.height),
+    );
+    _zoom = (math.log(scale) / math.ln2).floor().clamp(0, 18);
+    final center = _fromPixel(
+      bounds.center * (1 << _zoom).toDouble() + const Offset(25, 0),
+    );
+    _lat = center.latitude;
+    _lng = center.longitude;
+  }
+
+  int get _minZoom => widget.start == null ? 3 : 0;
 
   @override
   void didUpdateWidget(covariant MapView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.latitude != widget.latitude ||
+    if (oldWidget.start?.latitude != widget.start?.latitude ||
+        oldWidget.start?.longitude != widget.start?.longitude ||
+        oldWidget.road != widget.road ||
+        oldWidget.latitude != widget.latitude ||
         oldWidget.longitude != widget.longitude) {
+      _fitted = null;
+      if (oldWidget.start != null && widget.start == null) _zoom = widget.zoom;
       _lat = widget.latitude.clamp(-_maxLat, _maxLat).toDouble();
       _lng = widget.longitude;
     }
@@ -69,7 +109,10 @@ class _MapViewState extends State<MapView> {
 
   Offset _toPixel(double lat, double lng) {
     final w = _world();
-    return Offset((lng + 180) / 360 * w, _latToY(lat) * w);
+    return Offset(
+      (lng + 180) / 360 * w,
+      _latToY(lat.clamp(-_maxLat, _maxLat)) * w,
+    );
   }
 
   MapPoint _fromPixel(Offset p) {
@@ -85,7 +128,7 @@ class _MapViewState extends State<MapView> {
   }
 
   void _zoomBy(int step) =>
-      setState(() => _zoom = (_zoom + step).clamp(3, 18).toInt());
+      setState(() => _zoom = (_zoom + step).clamp(_minZoom, 18).toInt());
 
   Widget _control(IconData icon, String tip, VoidCallback onTap) => Material(
     color: Theme.of(context).colorScheme.surface.withValues(alpha: .94),
@@ -112,6 +155,7 @@ class _MapViewState extends State<MapView> {
           final h = constraints.maxHeight.isFinite
               ? constraints.maxHeight
               : 200.0;
+          _fitRoute(Size(w, h));
           final n = 1 << _zoom;
           final origin = _toPixel(_lat, _lng) - Offset(w / 2, h / 2);
           final firstX = (origin.dx / _tile).floor();
@@ -133,7 +177,13 @@ class _MapViewState extends State<MapView> {
                   height: _tile,
                   child: Image.network(
                     'https://tile.openstreetmap.org/$_zoom/$tx/$y.png',
-                    key: ValueKey('tile-$_zoom-$tx-$y'),
+                    headers: kIsWeb
+                        ? null
+                        : const {
+                            'User-Agent':
+                                'EthioSpots/1.0 (+https://github.com/liokingo2024-prog/Ethio-spots)',
+                          },
+                    key: ValueKey('tile-$_zoom-$x-$y'),
                     fit: BoxFit.cover,
                     gaplessPlayback: true,
                     filterQuality: FilterQuality.low,
@@ -150,6 +200,9 @@ class _MapViewState extends State<MapView> {
                 widget.longitude,
               ) -
               origin;
+          Offset project(MapPoint p) =>
+              _toPixel(p.latitude, p.longitude) - origin;
+          final start = widget.start == null ? null : project(widget.start!);
           final showMarker =
               marker.dx > -30 &&
               marker.dx < w + 30 &&
@@ -172,7 +225,7 @@ class _MapViewState extends State<MapView> {
                         final step = (math.log(d.scale) / math.ln2).round();
                         setState(() {
                           final target = (_pinchBaseZoom + step)
-                              .clamp(3, 18)
+                              .clamp(_minZoom, 18)
                               .toInt();
                           if (target != _zoom) _zoom = target;
                           if (d.focalPointDelta != Offset.zero) {
@@ -198,7 +251,21 @@ class _MapViewState extends State<MapView> {
                       ),
                     ),
                   ),
-                  if (showMarker)
+                  if (start != null) ...[
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: CustomPaint(
+                          painter: _RoutePainter(
+                            start,
+                            marker,
+                            widget.road.map(project).toList(),
+                          ),
+                        ),
+                      ),
+                    ),
+                    _routePin(start, 'A', _startColor),
+                    _routePin(marker, 'B', pine),
+                  ] else if (showMarker)
                     Positioned(
                       left: marker.dx - 23,
                       top: marker.dy - 46,
@@ -238,6 +305,14 @@ class _MapViewState extends State<MapView> {
                           'Zoom out',
                           () => _zoomBy(-1),
                         ),
+                        if (start != null) ...[
+                          const SizedBox(height: 6),
+                          _control(
+                            Icons.fit_screen_rounded,
+                            'Fit route',
+                            () => setState(() => _fitted = null),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -362,4 +437,92 @@ class _MapPickerPageState extends State<MapPickerPage> {
       ),
     );
   }
+}
+
+const _startColor = Color(0xff2259bf);
+
+Widget _routePin(Offset point, String label, Color color) => Positioned(
+  left: point.dx - 16,
+  top: point.dy - 36,
+  child: IgnorePointer(
+    child: Column(
+      children: [
+        Container(
+          width: 32,
+          height: 32,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: color,
+            border: Border.all(color: Colors.white, width: 2.5),
+            boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 5)],
+          ),
+          child: Text(
+            label,
+            textScaler: TextScaler.noScaling,
+            style: strong.copyWith(color: Colors.white),
+          ),
+        ),
+        Container(width: 4, height: 5, color: color),
+      ],
+    ),
+  ),
+);
+
+class _RoutePainter extends CustomPainter {
+  final Offset start, end;
+  final List<Offset> road;
+  const _RoutePainter(this.start, this.end, this.road);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final line = Path();
+    // Clip before generating dashes, even if both pins are far offscreen.
+    void dashed(Offset a, Offset b) {
+      final length = (b - a).distance;
+      if (length == 0) return;
+      final unit = (b - a) / length;
+      final middle = (size.center(Offset.zero) - a);
+      final closest = middle.dx * unit.dx + middle.dy * unit.dy;
+      final radius = size.longestSide + 20;
+      final first = math.max(0, ((closest - radius) / 14).floor());
+      for (
+        var i = first * 14.0;
+        i < math.min(closest + radius, length);
+        i += 14
+      ) {
+        final p = a + unit * i;
+        final q = a + unit * math.min(i + 6, length);
+        line.moveTo(p.dx, p.dy);
+        line.lineTo(q.dx, q.dy);
+      }
+    }
+
+    if (road.isEmpty) {
+      dashed(start, end);
+    } else {
+      dashed(start, road.first);
+      line.addPolygon(road, false);
+      dashed(road.last, end);
+    }
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..color = Colors.white
+      ..strokeWidth = 8;
+    canvas.drawPath(line, paint);
+    canvas.drawPath(
+      line,
+      paint
+        ..color = _startColor
+        ..strokeWidth = 4.5,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_RoutePainter oldDelegate) =>
+      oldDelegate.start != start ||
+      oldDelegate.end != end ||
+      oldDelegate.road != road;
 }

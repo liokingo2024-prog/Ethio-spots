@@ -6,14 +6,14 @@ class ChatTurn {
     this.answer,
     this.matches, {
     this.proposal,
-    this.directions = const [],
+    this.directions = const {},
     this.needsPin = false,
     this.distances = const {},
     this.activity = const [],
   });
   final List<ToolActivity> activity;
   final ChatProposal? proposal;
-  final List<Spot> directions;
+  final Map<Spot, Spot?> directions;
   final bool needsPin;
   final Map<String, double> distances;
   final String question, answer;
@@ -163,7 +163,7 @@ class DirectoryAssistant {
       matches,
       proposal: tools.proposal,
       needsPin: tools.needsPin,
-      directions: tools.directions.toList(),
+      directions: Map.unmodifiable(tools.directions),
       distances: tools.distances,
       activity: List.unmodifiable(tools.activity),
     );

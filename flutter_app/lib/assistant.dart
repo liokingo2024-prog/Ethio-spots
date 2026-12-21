@@ -411,6 +411,7 @@ class _ShopAssistantState extends State<ShopAssistant> {
   Widget exchange(String question, ChatTurn? turn) {
     final scheme = Theme.of(context).colorScheme;
     return Column(
+      key: turn == null ? null : ObjectKey(turn),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Align(
@@ -466,21 +467,18 @@ class _ShopAssistantState extends State<ShopAssistant> {
                     },
                   ),
                 ],
-                for (final s in turn.directions)
-                  if (d.spots.contains(s) &&
-                      (s.live || widget.owner && selected == s))
-                    OutlinedButton.icon(
-                      onPressed: () => launchUri(
-                        context,
-                        Uri.https('www.google.com', '/maps/dir/', {
-                          'api': '1',
-                          'destination': s.hasPin
-                              ? '${s.latitude},${s.longitude}'
-                              : '${s.name}, ${s.address}',
-                        }),
-                      ),
-                      icon: const Icon(Icons.directions_outlined),
-                      label: Text('Directions to ${s.name}'),
+                for (final entry in turn.directions.entries)
+                  if (d.spots.contains(entry.key) &&
+                      (entry.key.live ||
+                          widget.owner && selected == entry.key) &&
+                      (entry.value == null ||
+                          entry.value!.live && d.spots.contains(entry.value)))
+                    ShopDirections(
+                      key: ValueKey((turn, entry.key)),
+                      shop: entry.key,
+                      from: entry.value,
+                      origin: origin,
+                      onPick: (pin) => setState(() => origin = pin),
                     ),
                 if (turn.needsPin)
                   FilledButton.tonalIcon(
@@ -546,7 +544,7 @@ class _ShopAssistantState extends State<ShopAssistant> {
                     Align(
                       alignment: Alignment.centerLeft,
                       child: InputChip(
-                        label: const Text('Nearby search pin'),
+                        label: const Text('Starting point'),
                         onPressed: busy ? null : () => chooseOrigin(),
                         onDeleted: busy
                             ? null
@@ -563,6 +561,21 @@ class _ShopAssistantState extends State<ShopAssistant> {
                                 ScrollViewKeyboardDismissBehavior.onDrag,
                             padding: const EdgeInsets.symmetric(vertical: 14),
                             itemCount: turns.length + (adding ? 1 : 0),
+                            // Keep a loaded route with its exchange when new
+                            // questions shift the reverse list by one row.
+                            findChildIndexCallback: (key) {
+                              if (key is! ObjectKey) return null;
+                              final index = turns.indexOf(
+                                key.value as ChatTurn,
+                              );
+                              if (index < 0 || turns[index] == replacing) {
+                                return null;
+                              }
+                              return turns.length -
+                                  1 -
+                                  index +
+                                  (adding ? 1 : 0);
+                            },
                             itemBuilder: (context, i) {
                               if (adding && i == 0) {
                                 return exchange(pending!, null);
