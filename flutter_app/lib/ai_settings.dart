@@ -269,7 +269,7 @@ class _AiSettingsState extends State<AiSettings> {
               ),
               const SizedBox(height: 6),
               const Text(
-                'Chat sends your messages and relevant listings with review excerpts. Studio includes the selected shop’s activity. Drafts send your notes and form details.',
+                'Chat can send messages, listing details, review excerpts and distances. Studio includes shop activity. Drafts send your notes and form details. Tool use can make additional API requests.',
               ),
             ],
           ),

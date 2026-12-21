@@ -14,7 +14,11 @@ class ListingDraft {
     this.payments,
   });
 
-  ListingDraft withSuggestions(Map<String, dynamic> result, String notes) {
+  ListingDraft withSuggestions(
+    Map<String, dynamic> result,
+    String notes, {
+    bool allowPartial = false,
+  }) {
     String field(String key, int limit) {
       final value = result[key];
       if (value == null) return '';
@@ -26,13 +30,6 @@ class ListingDraft {
     final address = field('area', 250);
     final about = field('description', 1200);
     final type = field('category', 80);
-    if (title.isEmpty &&
-        address.isEmpty &&
-        about.isEmpty &&
-        !categories.contains(type)) {
-      throw AiError.invalid;
-    }
-
     // Reject invented numbers even if they match the local phone format.
     final local = field('phone', 32)
         .replaceAll(RegExp(r'[ ()-]'), '')
@@ -44,6 +41,19 @@ class ListingDraft {
         ).hasMatch(notes.replaceAll(RegExp(r'[ ()-]'), ''));
     final methods = result['payments'];
     if (methods != null && methods is! List) throw AiError.invalid;
+    if (allowPartial &&
+        ((type.isNotEmpty && !categories.contains(type)) ||
+            (methods is List && !methods.every(paymentOptions.contains)) ||
+            (local.isNotEmpty && !known))) {
+      throw AiError.invalid;
+    }
+    if (title.isEmpty &&
+        address.isEmpty &&
+        about.isEmpty &&
+        !categories.contains(type) &&
+        !(allowPartial && (known || methods is List))) {
+      throw AiError.invalid;
+    }
     return ListingDraft(
       name: name.isEmpty ? title : name,
       description: description.isEmpty ? about : description,

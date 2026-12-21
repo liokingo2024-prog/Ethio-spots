@@ -36,6 +36,14 @@ Open **Profile → AI settings** or **Explore → AI chat → Set up AI**. Choos
 
 Explore sends up to 40 visible listings from the current local directory, with short review excerpts. For larger directories it prioritizes recent recommendations and local search results. Chat includes up to six previous exchanges. The app excludes profile details, reviewer names, photos and private shop activity from discovery requests. Your messages, notes, public listing text and reviews may themselves contain personal data. Avoid entering secrets. Connected providers process submitted content under their own terms. Generated text can be wrong. Recommendation cards use only IDs from the supplied visible listings.
 
+### Chat tools and controls
+
+- **Explore** can search beyond the first 40 listings, compare two to four places, read more reviews, and show directions. Tap the pin icon to choose a starting point for nearby search or ask for places near a named shop. Distances are straight-line estimates. Listings with only the default city-center pin are excluded. The provider receives distances. The starting pin stays on the device. Only tapping a directions button opens Google Maps.
+- **Studio** can prepare a new shop, suggest changes to the selected shop or draft a reply. Open the suggested action, check and edit the form, then select **Save shop** or **Post reply**. Canceling leaves the directory unchanged. Switching shops clears the conversation.
+- Use the pencil to edit and resubmit a question or the circular arrow to retry. Both replace the selected exchange on success using only earlier messages as context. Later messages stay in the chat. Use the trash icon to delete a question and its answer. Deletion affects local chat history only. It does not reverse saved actions or erase data already processed by the API.
+
+Gemini and OpenAI receive function declarations scoped to the current screen. Compatible gateways that reject the tools parameter with HTTP 400 or 422 get a JSON fallback. Each question can trigger up to three batches of five tool calls followed by a final answer. Providers may charge for each API request. Tool results can include listing contacts, review excerpts, distances and local owner activity. All tools run against the app's local directory.
+
 ### OpenAI-compatible servers
 
 1. Choose **OpenAI compatible**. Leave **Base URL** at `https://api.openai.com/v1` for OpenAI or enter the trusted server’s full API prefix, such as `https://gateway.example.com/api/v1`. Changing the URL clears the typed key. The app reuses a session key only for the same base URL.
@@ -57,6 +65,8 @@ The app expects a JSON POST endpoint, such as a Firebase HTTPS `onRequest` funct
 | `explore` | `question`, `shops`, `history`, `language`, `addisTime` | `{"answer":"Try Lalibela Cafe in Bole.","shopIds":["lalibela"]}` |
 | `shop` or `owner` | Same fields, scoped to one shop | `{"answer":"Two reviews are waiting for replies.","shopIds":[]}` |
 | `draft` | `notes`, `existing`, `categories`, `paymentOptions`, `language` | `{"name":"Mimi Coffee","area":"Bole","category":"Coffee","description":"Mimi Coffee serves espresso.","payments":["Cash"]}` |
+
+For chat, the request includes the allowed function declarations in `tools`. Explore also sends `hasStartingPoint`. Firebase can respond with a final answer as above or a request such as `{"toolCalls":[{"name":"search_shops","arguments":{"query":"coffee in Bole"}}]}`. The app validates the calls and sends the original request with cumulative `toolResults` entries containing `name`, `arguments` and `result`. Return a final answer when no more calls are needed or when `tools` is absent. See `lib/assistant_tools.dart` for the nine functions and their arguments.
 
 The draft may include a nine-digit local `phone` supplied in the notes. The client checks categories, payment options and phone numbers. See `lib/assistant_data.dart` for the exact payloads. Tests use simulated HTTP responses, so running them requires no credentials.
 

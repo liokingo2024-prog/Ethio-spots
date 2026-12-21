@@ -83,18 +83,17 @@ class Studio extends StatelessWidget {
       Panel(
         Column(
           children: [
-            if (d.shops.isNotEmpty)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.auto_awesome_rounded),
-                title: Text(
-                  d.tr('Shop assistant', 'የሱቅ ረዳት', 'Gargaaraa suuqii'),
-                  style: strong,
-                ),
-                subtitle: const Text('Listing tips, views and reviews'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => open(context, ShopAssistant(d, owner: true)),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.auto_awesome_rounded),
+              title: Text(
+                d.tr('Shop assistant', 'የሱቅ ረዳት', 'Gargaaraa suuqii'),
+                style: strong,
               ),
+              subtitle: const Text('Listing tips, views and reviews'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => open(context, ShopAssistant(d, owner: true)),
+            ),
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.dashboard_outlined),
@@ -167,10 +166,8 @@ class Studio extends StatelessWidget {
                                 vertical: 2,
                               ),
                               decoration: BoxDecoration(
-                                color:
-                                    (s.live ? scheme.primary : gold).withValues(
-                                      alpha: .2,
-                                    ),
+                                color: (s.live ? scheme.primary : gold)
+                                    .withValues(alpha: .2),
                                 borderRadius: BorderRadius.circular(20),
                               ),
                               child: Text(
@@ -269,7 +266,8 @@ class _InboxState extends State<Inbox> {
 class Editor extends StatefulWidget {
   final Directory d;
   final Spot? spot;
-  const Editor(this.d, {this.spot, super.key});
+  final ListingDraft? proposal;
+  const Editor(this.d, {this.spot, this.proposal, super.key});
   @override
   State<Editor> createState() => _EditorState();
 }
@@ -277,14 +275,17 @@ class Editor extends StatefulWidget {
 class _EditorState extends State<Editor> {
   final form = GlobalKey<FormState>();
   late final old = widget.spot;
-  late String category = old?.category ?? categories.first;
+  late final draft = widget.proposal ?? const ListingDraft();
+  late String category = draft.category.isNotEmpty
+      ? draft.category
+      : old?.category ?? categories.first;
   late String photo = old?.image ?? '';
   late double latitude = old?.latitude ?? 9.0192;
   late double longitude = old?.longitude ?? 38.7525;
   late List<String> hours = List.of(old?.hours ?? standardHours);
-  late final Set<String> payments = old == null
-      ? {'Telebirr', 'CBE Birr', 'Cash'}
-      : {...old!.payments};
+  late final Set<String> payments = {
+    ...(draft.payments ?? old?.payments ?? ['Telebirr', 'CBE Birr', 'Cash']),
+  };
   final fields = <String, TextEditingController>{};
   bool categoryChosen = false;
   bool paymentsChosen = false;
@@ -380,6 +381,7 @@ class _EditorState extends State<Editor> {
         _ => -1,
       },
       image: photo,
+      landmark: old?.landmark ?? '',
       phone: values['Phone']!,
       telegram: cleanTelegram(values['Telegram (optional)']!),
       whatsapp: values['WhatsApp (optional)']!,
@@ -397,10 +399,14 @@ class _EditorState extends State<Editor> {
     if (old == null) {
       d.spots.add(s);
     } else {
+      if (!old!.owned || !d.spots.contains(old)) {
+        message(context, 'This shop changed. Reopen it before saving.');
+        return;
+      }
       d.spots[d.spots.indexOf(old!)] = s;
     }
     d.persist();
-    Navigator.pop(context);
+    Navigator.pop(context, s);
     message(context, 'Shop saved on this device');
   }
 
@@ -412,7 +418,16 @@ class _EditorState extends State<Editor> {
       body: Form(
         key: form,
         child: PageList([
-          if (old == null) ...[DraftButton(widget.d, draftListing), space],
+          if (widget.proposal != null) ...[
+            const Panel(
+              Text(
+                'Review the AI draft. Check the details, map pin and hours before saving.',
+              ),
+            ),
+          ] else if (old == null) ...[
+            DraftButton(widget.d, draftListing),
+            space,
+          ],
           if (photo.isNotEmpty)
             ClipRRect(
               borderRadius: BorderRadius.circular(18),
@@ -428,7 +443,7 @@ class _EditorState extends State<Editor> {
             label: Text(photo.isEmpty ? 'Add photo' : 'Change photo'),
           ),
           space,
-          field('Shop name', old?.name),
+          field('Shop name', draft.name.isEmpty ? old?.name : draft.name),
           DropdownButtonFormField<String>(
             key: ValueKey(category),
             initialValue: category,
@@ -443,8 +458,15 @@ class _EditorState extends State<Editor> {
             }),
           ),
           space,
-          field('Description', old?.about, lines: 3),
-          field('Address or landmark', old?.area),
+          field(
+            'Description',
+            draft.description.isEmpty ? old?.about : draft.description,
+            lines: 3,
+          ),
+          field(
+            'Address or landmark',
+            draft.area.isEmpty ? old?.area : draft.area,
+          ),
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.location_on_outlined),
@@ -469,7 +491,7 @@ class _EditorState extends State<Editor> {
           space,
           field(
             'Phone',
-            old?.phone,
+            draft.phone.isEmpty ? old?.phone : draft.phone,
             optional: old != null && old!.phone.isEmpty,
             prefix: '+251 ',
             keyboard: TextInputType.phone,
@@ -507,10 +529,7 @@ class _EditorState extends State<Editor> {
             },
           ),
           const SizedBox(height: 8),
-          Text(
-            'Accepted payments',
-            style: strong.copyWith(fontSize: 13),
-          ),
+          Text('Accepted payments', style: strong.copyWith(fontSize: 13)),
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,

@@ -1,7 +1,19 @@
 part of 'directory.dart';
 
 class ChatTurn {
-  const ChatTurn(this.question, this.answer, this.matches);
+  const ChatTurn(
+    this.question,
+    this.answer,
+    this.matches, {
+    this.proposal,
+    this.directions = const [],
+    this.needsPin = false,
+    this.distances = const {},
+  });
+  final ChatProposal? proposal;
+  final List<Spot> directions;
+  final bool needsPin;
+  final Map<String, double> distances;
   final String question, answer;
   final List<Spot> matches;
 
@@ -20,6 +32,18 @@ class DirectoryAssistant {
 
   AiConnection get _connection => d.connection ?? (throw AiError.missing);
 
+  Map<String, Object> _review(
+    int i,
+    Review r,
+    AiTask task, {
+    int limit = 240,
+  }) => {
+    'reviewId': 'r${i + 1}',
+    'stars': r.rating,
+    'text': _clip(r.note, limit),
+    if (task == AiTask.owner) 'replied': r.reply.trim().isNotEmpty,
+  };
+
   Map<String, Object> _listing(Spot s, DateTime now, AiTask task) {
     final reviews = d.forSpot(s).toList();
     return {
@@ -37,12 +61,10 @@ class DirectoryAssistant {
         'rating': double.parse(d.rating(s).toStringAsFixed(1)),
       'reviewCount': reviews.length,
       'reviews': [
-        for (final r in reviews.take(task == AiTask.explore ? 2 : 8))
-          {
-            'stars': r.rating,
-            'text': _clip(r.note, 240),
-            if (task == AiTask.owner) 'replied': r.reply.trim().isNotEmpty,
-          },
+        for (final (i, r) in reviews.indexed.take(
+          task == AiTask.explore ? 2 : 8,
+        ))
+          _review(i, r, task),
       ],
       if (task == AiTask.shop && s.phone.isNotEmpty) 'phone': '+251${s.phone}',
       if (task == AiTask.owner) ...{
@@ -63,6 +85,7 @@ class DirectoryAssistant {
   Future<ChatTurn> chat(
     String question, {
     Spot? shop,
+    MapPoint? origin,
     bool owner = false,
     List<ChatTurn> history = const [],
   }) async {
@@ -75,7 +98,9 @@ class DirectoryAssistant {
     final now = addisTime();
     final recent = history.reversed.take(6).toList().reversed;
     final List<Spot> shops;
-    if (task != AiTask.explore) {
+    if (owner && shop == null && d.shops.isEmpty) {
+      shops = [];
+    } else if (task != AiTask.explore) {
       if (shop == null ||
           !d.spots.contains(shop) ||
           (owner ? !shop.owned : !shop.live)) {
@@ -91,25 +116,27 @@ class DirectoryAssistant {
           : <Spot>{
               if (history.isNotEmpty)
                 ...history.last.matches.where(live.contains),
-              ...d.ai.search(question, at: now),
+              ...d.ai.search(question, at: now, allowSaved: false),
               ...live,
             }.take(40).toList();
     }
 
+    final tools = _ShopTools(this, task, shop, question, origin, now);
     final result = await d.api.request(connection, task, {
+      if (task == AiTask.explore) 'hasStartingPoint': origin != null,
       'language': languages[d.language],
       'addisTime': '${now.toIso8601String().split('.').first}+03:00',
       'question': question,
       'history': [for (final turn in recent) turn.toJson()],
       'shops': [for (final s in shops) _listing(s, now, task)],
-    });
+    }, tools: tools);
     final answer = result['answer'];
     final ids = result['shopIds'] ?? const [];
     if (answer is! String || answer.trim().isEmpty || ids is! List) {
       throw AiError.invalid;
     }
     final allowed = {
-      for (final s in shops)
+      for (final s in {...shops, ...tools.found})
         if (task == AiTask.explore && s.live && d.spots.contains(s)) s.id: s,
     };
     final matches = ids
@@ -119,7 +146,15 @@ class DirectoryAssistant {
         .whereType<Spot>()
         .take(5)
         .toList();
-    return ChatTurn(question, answer.trim(), matches);
+    return ChatTurn(
+      question,
+      answer.trim(),
+      matches,
+      proposal: tools.proposal,
+      needsPin: tools.needsPin,
+      directions: tools.directions.toList(),
+      distances: tools.distances,
+    );
   }
 
   Future<ListingDraft> draft(String notes, ListingDraft existing) async {

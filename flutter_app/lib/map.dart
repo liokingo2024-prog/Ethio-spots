@@ -1,11 +1,5 @@
 part of 'main.dart';
 
-class MapPoint {
-  final double latitude;
-  final double longitude;
-  const MapPoint(this.latitude, this.longitude);
-}
-
 class _TileFallback extends StatelessWidget {
   const _TileFallback();
   @override
@@ -81,10 +75,7 @@ class _MapViewState extends State<MapView> {
   MapPoint _fromPixel(Offset p) {
     final w = _world();
     final lng = ((p.dx / w * 360 - 180 + 180) % 360 + 360) % 360 - 180;
-    return MapPoint(
-      _yToLat(p.dy / w).clamp(-_maxLat, _maxLat).toDouble(),
-      lng,
-    );
+    return MapPoint(_yToLat(p.dy / w).clamp(-_maxLat, _maxLat).toDouble(), lng);
   }
 
   void _panBy(Offset delta) {
@@ -118,13 +109,18 @@ class _MapViewState extends State<MapView> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final w = constraints.maxWidth;
-          final h = constraints.maxHeight.isFinite ? constraints.maxHeight : 200.0;
+          final h = constraints.maxHeight.isFinite
+              ? constraints.maxHeight
+              : 200.0;
           final n = 1 << _zoom;
           final origin = _toPixel(_lat, _lng) - Offset(w / 2, h / 2);
           final firstX = (origin.dx / _tile).floor();
           final lastX = ((origin.dx + w) / _tile).floor();
           final firstY = (origin.dy / _tile).floor().clamp(0, n - 1).toInt();
-          final lastY = ((origin.dy + h) / _tile).floor().clamp(0, n - 1).toInt();
+          final lastY = ((origin.dy + h) / _tile)
+              .floor()
+              .clamp(0, n - 1)
+              .toInt();
           final tiles = <Widget>[];
           for (var y = firstY; y <= lastY; y++) {
             for (var x = firstX; x <= lastX; x++) {
@@ -148,7 +144,8 @@ class _MapViewState extends State<MapView> {
               );
             }
           }
-          final marker = _toPixel(
+          final marker =
+              _toPixel(
                 widget.latitude.clamp(-_maxLat, _maxLat).toDouble(),
                 widget.longitude,
               ) -
@@ -174,7 +171,9 @@ class _MapViewState extends State<MapView> {
                       onScaleUpdate: (d) {
                         final step = (math.log(d.scale) / math.ln2).round();
                         setState(() {
-                          final target = (_pinchBaseZoom + step).clamp(3, 18).toInt();
+                          final target = (_pinchBaseZoom + step)
+                              .clamp(3, 18)
+                              .toInt();
                           if (target != _zoom) _zoom = target;
                           if (d.focalPointDelta != Offset.zero) {
                             _panBy(d.focalPointDelta);
@@ -246,7 +245,10 @@ class _MapViewState extends State<MapView> {
                     left: 8,
                     bottom: 8,
                     right: 8,
-                    child: Row(
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      runSpacing: 4,
                       children: [
                         if (widget.pickable)
                           Container(
@@ -263,7 +265,6 @@ class _MapViewState extends State<MapView> {
                               style: strong.copyWith(fontSize: 11),
                             ),
                           ),
-                        const Spacer(),
                         Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 6,
@@ -295,9 +296,11 @@ class _MapViewState extends State<MapView> {
 }
 
 class MapPickerPage extends StatefulWidget {
+  final String title;
   final double latitude;
   final double longitude;
   const MapPickerPage({
+    this.title = 'Shop location',
     super.key,
     required this.latitude,
     required this.longitude,
@@ -313,7 +316,7 @@ class _MapPickerPageState extends State<MapPickerPage> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Shop location')),
+      appBar: AppBar(title: Text(widget.title)),
       body: Column(
         children: [
           Expanded(
@@ -348,8 +351,7 @@ class _MapPickerPageState extends State<MapPickerPage> {
                     ),
                   ),
                   FilledButton(
-                    onPressed: () =>
-                        Navigator.pop(context, MapPoint(lat, lng)),
+                    onPressed: () => Navigator.pop(context, MapPoint(lat, lng)),
                     child: const Text('Save pin'),
                   ),
                 ],

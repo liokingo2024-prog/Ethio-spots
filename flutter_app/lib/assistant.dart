@@ -37,6 +37,9 @@ class _ShopAssistantState extends State<ShopAssistant> {
   void clear() {
     setState(() {
       turns.clear();
+      origin = null;
+      failed = null;
+      applied.clear();
       input.clear();
       error = null;
     });
@@ -47,12 +50,20 @@ class _ShopAssistantState extends State<ShopAssistant> {
     await open(context, AiSettings(d));
     if (!mounted) return;
     setState(() {
-      if (before != d.connection) turns.clear();
+      if (before != d.connection) {
+        turns.clear();
+        applied.clear();
+      }
+      failed = null;
       error = null;
     });
   }
 
-  Future<void> ask(String text) async {
+  MapPoint? origin;
+  final applied = <ChatProposal>{};
+  ({String question, ChatTurn? replace})? failed;
+
+  Future<void> ask(String text, {ChatTurn? replace}) async {
     final question = text.trim();
     if (busy || question.isEmpty) return;
     if (d.connection == null) {
@@ -60,34 +71,223 @@ class _ShopAssistantState extends State<ShopAssistant> {
       await settings();
       return;
     }
+    final index = replace == null ? turns.length : turns.indexOf(replace);
+    if (index < 0) return;
+    final history = turns.take(index).toList();
     setState(() {
       pending = question;
       error = null;
-      input.clear();
+      failed = null;
+      if (replace == null) input.clear();
     });
-    if (scroll.hasClients) scroll.jumpTo(0);
+    if (scroll.hasClients && replace == null) scroll.jumpTo(0);
     try {
       final turn = await d.assistant.chat(
         question,
         shop: selected,
         owner: widget.owner,
-        history: turns,
+        origin: origin,
+        history: history,
       );
-      if (mounted) setState(() => turns.add(turn));
+      if (mounted) {
+        setState(() {
+          if (replace == null) {
+            turns.add(turn);
+          } else {
+            applied.remove(replace.proposal);
+            turns[index] = turn;
+          }
+        });
+      }
     } on AiError catch (e) {
       if (!mounted) return;
       setState(() {
         error = e.message;
-        input.text = question;
+        failed = (question: question, replace: replace);
+        if (replace == null) input.text = question;
       });
     } finally {
       if (mounted) setState(() => pending = null);
     }
   }
 
+  Future<void> chooseOrigin([ChatTurn? retry]) async {
+    final pin = await open<MapPoint>(
+      context,
+      MapPickerPage(
+        title: 'Starting point',
+        latitude: origin?.latitude ?? 9.0192,
+        longitude: origin?.longitude ?? 38.7525,
+      ),
+    );
+    if (!mounted || pin == null) return;
+    setState(() => origin = pin);
+    if (retry != null) await ask(retry.question, replace: retry);
+  }
+
+  Future<void> deleteTurn(ChatTurn turn) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete exchange?'),
+        content: const Text(
+          'Remove this question and answer from the chat. Saved changes and posted replies will stay in place.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    setState(() {
+      turns.remove(turn);
+      applied.remove(turn.proposal);
+      error = null;
+      failed = null;
+    });
+  }
+
+  Future<String?> editText(
+    String title,
+    String initial,
+    String action, {
+    String? note,
+  }) {
+    var value = initial;
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        scrollable: true,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (note != null) ...[Text(note), space],
+            TextFormField(
+              initialValue: initial,
+              autofocus: true,
+              minLines: 2,
+              maxLines: 6,
+              maxLength: 1500,
+              onChanged: (s) => value = s,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (value.trim().isNotEmpty) Navigator.pop(ctx, value.trim());
+            },
+            child: Text(action),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> editTurn(ChatTurn turn) async {
+    final value = await editText('Edit message', turn.question, 'Send');
+    if (mounted && value != null) await ask(value, replace: turn);
+  }
+
+  Future<void> review(ChatProposal action) async {
+    if (!widget.owner || applied.contains(action)) return;
+    switch (action) {
+      case ShopProposal():
+        final original = action.original;
+        if (original != null &&
+            (original != selected || !d.shops.contains(original))) {
+          message(context, 'This listing changed. Request a fresh draft.');
+          return;
+        }
+        final saved = await open<Spot>(
+          context,
+          Editor(d, spot: original, proposal: action.fields),
+        );
+        if (!mounted || saved == null) return;
+        if (original == null) {
+          selected = saved;
+          clear();
+          return;
+        }
+        selected = saved;
+      case ReplyProposal():
+        if (action.shop != selected || !action.isCurrent(d)) {
+          message(context, 'This review changed. Request a fresh draft.');
+          return;
+        }
+        final reply = await editText(
+          'Review reply',
+          action.text,
+          'Post reply',
+          note:
+              '${action.shop.name} · ${action.review.rating}/5\n${action.review.note}'
+              '${action.previous.isEmpty ? '' : '\n\nCurrent reply\n${action.previous}'}',
+        );
+        if (!mounted || reply == null) return;
+        if (!action.isCurrent(d)) {
+          message(context, 'This review changed. Request a fresh draft.');
+          return;
+        }
+        action.review.reply = reply;
+        d.persist();
+    }
+    setState(() => applied.add(action));
+  }
+
+  Widget proposalButton(ChatProposal action) {
+    final isReply = action is ReplyProposal;
+    if (applied.contains(action)) {
+      return Text(isReply ? 'Reply posted' : 'Shop saved', style: strong);
+    }
+    return FilledButton.tonalIcon(
+      onPressed: busy ? null : () => review(action),
+      icon: Icon(isReply ? Icons.reply : Icons.storefront_outlined),
+      label: Text(switch (action) {
+        ReplyProposal() => 'Review reply',
+        ShopProposal(original: null) => 'Review new shop',
+        ShopProposal() => 'Review changes',
+      }),
+    );
+  }
+
+  Widget turnActions(ChatTurn turn) => Row(
+    mainAxisAlignment: MainAxisAlignment.end,
+    children: [
+      IconButton(
+        tooltip: 'Edit message',
+        onPressed: busy ? null : () => editTurn(turn),
+        icon: const Icon(Icons.edit_outlined, size: 19),
+      ),
+      IconButton(
+        tooltip: 'Retry response',
+        onPressed: busy ? null : () => ask(turn.question, replace: turn),
+        icon: const Icon(Icons.refresh, size: 21),
+      ),
+      IconButton(
+        tooltip: 'Delete exchange',
+        onPressed: busy ? null : () => deleteTurn(turn),
+        icon: const Icon(Icons.delete_outline, size: 20),
+      ),
+    ],
+  );
+
   Widget scope(Spot shop) {
     if (widget.owner) {
       return DropdownButtonFormField<Spot>(
+        key: ObjectKey(shop),
         initialValue: shop,
         isExpanded: true,
         decoration: const InputDecoration(labelText: 'Your shop'),
@@ -125,15 +325,31 @@ class _ShopAssistantState extends State<ShopAssistant> {
 
   Widget welcome() {
     final prompts = widget.owner
-        ? ['Improve my listing', 'Summarize my reviews', 'Show my views']
+        ? [
+            if (selected != null) ...[
+              'Improve my listing',
+              'Summarize my reviews',
+              'Show my views',
+              'Draft a reply to the latest review',
+            ],
+            'Help me add a shop',
+          ]
         : selected == null
         ? [
             'Quiet coffee in Bole',
             'An outdoor walk',
             'Dinner with live music',
+            'Find spots nearby',
             'Open now',
           ]
-        : ['Opening hours', 'Payments', 'Reviews', 'Where is it?', 'Contact'];
+        : [
+            'Opening hours',
+            'Payments',
+            'Reviews',
+            'Where is it?',
+            'Contact',
+            'Get directions',
+          ];
     return ListView(
       padding: const EdgeInsets.symmetric(vertical: 18),
       children: [
@@ -229,7 +445,14 @@ class _ShopAssistantState extends State<ShopAssistant> {
                       ),
                     ),
                     title: Text(s.name, style: strong),
-                    subtitle: Text('${s.category} · ${s.area}'),
+                    subtitle: Text(
+                      [
+                        s.category,
+                        s.area,
+                        if (turn.distances[s.id] case final km?)
+                          '${km.toStringAsFixed(2)} km',
+                      ].join(' · '),
+                    ),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () {
                       d.views[s.id] = (d.views[s.id] ?? 0) + 1;
@@ -238,6 +461,33 @@ class _ShopAssistantState extends State<ShopAssistant> {
                     },
                   ),
                 ],
+                for (final s in turn.directions)
+                  if (d.spots.contains(s) &&
+                      (s.live || widget.owner && selected == s))
+                    OutlinedButton.icon(
+                      onPressed: () => launchUri(
+                        context,
+                        Uri.https('www.google.com', '/maps/dir/', {
+                          'api': '1',
+                          'destination': s.hasPin
+                              ? '${s.latitude},${s.longitude}'
+                              : '${s.name}, ${s.address}',
+                        }),
+                      ),
+                      icon: const Icon(Icons.directions_outlined),
+                      label: Text('Directions to ${s.name}'),
+                    ),
+                if (turn.needsPin)
+                  FilledButton.tonalIcon(
+                    onPressed: busy ? null : () => chooseOrigin(turn),
+                    icon: const Icon(Icons.pin_drop_outlined),
+                    label: const Text('Choose pin and retry'),
+                  ),
+                if (turn.proposal case final proposal?) ...[
+                  space,
+                  proposalButton(proposal),
+                ],
+                turnActions(turn),
               ],
             ),
           ),
@@ -251,11 +501,19 @@ class _ShopAssistantState extends State<ShopAssistant> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          shop == null
+          shop == null && !widget.owner
               ? d.tr('AI chat', 'AI ውይይት', 'Haasawa AI')
               : d.tr('Shop assistant', 'የሱቅ ረዳት', 'Gargaaraa suuqii'),
         ),
         actions: [
+          if (shop == null && !widget.owner)
+            IconButton(
+              tooltip: 'Choose starting point',
+              onPressed: busy ? null : () => chooseOrigin(),
+              icon: Icon(
+                origin == null ? Icons.pin_drop_outlined : Icons.pin_drop,
+              ),
+            ),
           if (turns.isNotEmpty)
             IconButton(
               tooltip: 'New chat',
@@ -279,6 +537,17 @@ class _ShopAssistantState extends State<ShopAssistant> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (shop != null) scope(shop),
+                  if (origin != null)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: InputChip(
+                        label: const Text('Nearby search pin'),
+                        onPressed: busy ? null : () => chooseOrigin(),
+                        onDeleted: busy
+                            ? null
+                            : () => setState(() => origin = null),
+                      ),
+                    ),
                   Expanded(
                     child: turns.isEmpty && !busy
                         ? welcome()
@@ -302,11 +571,23 @@ class _ShopAssistantState extends State<ShopAssistant> {
                   if (error != null)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 10),
-                      child: Text(
-                        error!,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              error!,
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.error,
+                              ),
+                            ),
+                          ),
+                          if (failed case final retry?)
+                            TextButton(
+                              onPressed: () =>
+                                  ask(retry.question, replace: retry.replace),
+                              child: const Text('Retry'),
+                            ),
+                        ],
                       ),
                     ),
                   Row(
@@ -314,6 +595,14 @@ class _ShopAssistantState extends State<ShopAssistant> {
                       Expanded(
                         child: TextField(
                           controller: input,
+                          onChanged: (_) {
+                            if (failed != null) {
+                              setState(() {
+                                failed = null;
+                                error = null;
+                              });
+                            }
+                          },
                           enabled: !busy,
                           maxLength: 1500,
                           maxLines: 3,
@@ -322,7 +611,7 @@ class _ShopAssistantState extends State<ShopAssistant> {
                           onSubmitted: ask,
                           decoration: InputDecoration(
                             counterText: '',
-                            hintText: shop == null
+                            hintText: shop == null && !widget.owner
                                 ? 'Find a spot…'
                                 : 'Ask a question…',
                           ),

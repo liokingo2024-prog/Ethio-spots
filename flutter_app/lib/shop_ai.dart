@@ -109,11 +109,12 @@ class ShopAI {
     String input, {
     String category = '',
     int sort = 0,
+    bool allowSaved = true,
     DateTime? at,
   }) {
     final query = _normalize(input);
     final live = directory.spots.where((s) => s.live);
-    final saved = sort == 2 || _contains(query, 'saved');
+    final saved = allowSaved && (sort == 2 || _contains(query, 'saved'));
     final now = _contains(query, 'open now') || _contains(query, 'open');
     final payments = paymentOptions
         .where((p) => _contains(query, _normalize(p)))

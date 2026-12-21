@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -10,6 +11,7 @@ import 'embeddings.dart';
 part 'shop_ai.dart';
 part 'listing_draft.dart';
 part 'assistant_data.dart';
+part 'assistant_tools.dart';
 
 const categories = [
   'Coffee',
@@ -115,6 +117,10 @@ class Spot {
   final String landmark;
   final double latitude, longitude;
   final String ownerName;
+
+  // The editor starts at the city center until a shop pin is chosen.
+  bool get hasPin => (latitude != 9.0192 || longitude != 38.7525) &&
+      latitude.abs() <= 90 && longitude.abs() <= 180;
 
   String get address => landmark.isEmpty
       ? '$area, Addis Ababa, Ethiopia'
