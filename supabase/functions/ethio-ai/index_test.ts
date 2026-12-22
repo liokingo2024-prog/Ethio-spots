@@ -6,6 +6,7 @@ const env: Record<string, string> = {
   SUPABASE_SERVICE_ROLE_KEY: "backend-only",
 };
 const config = {
+  provider: "openai",
   base_url: "https://model.example/prefix/v1/",
   model: "example-model",
   api_key: "provider-only",
@@ -43,11 +44,12 @@ Deno.test("only the config RPC receives the backend credential and only the prov
       if (target.endsWith("/rpc/ethio_ai_config")) {
         if (
           auth !== "Bearer backend-only" ||
-          headers.get("apikey") !== "backend-only" || opts?.body !== "{}"
+          headers.get("apikey") !== "backend-only" ||
+          opts?.body !== JSON.stringify({ p_task: task })
         ) {
           throw new Error("wrong config request");
         }
-        return Response.json(config);
+        return Response.json([config]);
       }
       if (target.startsWith(env.SUPABASE_URL)) {
         if (
@@ -91,7 +93,7 @@ Deno.test("no config lookup for invalid users and no model for exhausted quota",
       if (calls === 1) {
         return Response.json({ id: "abc", is_anonymous: status === 403 });
       }
-      return Response.json(calls === 2 ? config : false);
+      return Response.json(calls === 2 ? [config] : false);
     });
     const res = await handle(request(), (k) => env[k], send);
     if (
@@ -120,7 +122,7 @@ Deno.test("disabled, incomplete or unsafe settings stop before quota or provider
   ) {
     let calls = 0;
     const send = mockFetch(() =>
-      Response.json(++calls === 1 ? { id: "customer" } : data)
+      Response.json(++calls === 1 ? { id: "customer" } : [data])
     );
     const res = await handle(request(), (k) => env[k], send);
     if (
@@ -137,7 +139,7 @@ Deno.test("changes take effect per request and provider errors stay private", as
   const send = mockFetch((url, opts) => {
     if (String(url).endsWith("/user")) return Response.json({ id: "customer" });
     if (String(url).endsWith("/ethio_ai_config")) {
-      return Response.json({ ...config, model });
+      return Response.json([{ ...config, model }]);
     }
     if (String(url).endsWith("/ethio_claim_ai_call")) {
       return Response.json(true);
@@ -159,5 +161,135 @@ Deno.test("changes take effect per request and provider errors stay private", as
   const second = await handle(request(), (k) => env[k], send);
   if ((await second.json()).answer !== "second") {
     throw new Error("stale config");
+  }
+});
+
+const gemini = {
+  ...config,
+  provider: "gemini",
+  model: "gemini-2.5-flash",
+  api_key: "gemini-only",
+};
+const claude = {
+  ...config,
+  provider: "anthropic",
+  model: "claude-test",
+  api_key: "claude-only",
+};
+
+function gateway(
+  routes: unknown[],
+  respond: (url: string, opts: RequestInit) => Response,
+  quota = 60,
+) {
+  let claims = 0;
+  const send = mockFetch((url, opts) => {
+    const path = String(url);
+    if (path.endsWith("/user")) return Response.json({ id: "customer" });
+    if (path.endsWith("/ethio_ai_config")) return Response.json(routes);
+    if (path.endsWith("/ethio_claim_ai_call")) {
+      return Response.json(++claims <= quota);
+    }
+    return respond(path, opts!);
+  });
+  return { send, claims: () => claims };
+}
+
+Deno.test("Gemini sends native JSON, ignores private thoughts and supports tool calls", async () => {
+  const { send } = gateway([gemini], (url, opts) => {
+    const headers = new Headers(opts.headers);
+    const payload = JSON.parse(String(opts.body));
+    if (
+      url !==
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent" ||
+      headers.get("x-goog-api-key") !== "gemini-only" ||
+      headers.has("authorization") ||
+      !payload.systemInstruction.parts[0].text.includes("search_shops") ||
+      JSON.parse(payload.contents[0].parts[0].text).task !== "owner"
+    ) throw new Error("wrong Gemini request");
+    return Response.json({
+      candidates: [{
+        content: {
+          parts: [
+            { thought: true, text: "private" },
+            { text: '{"toolCalls":[{"name":"search_shops","arguments":{}}]}' },
+          ],
+        },
+      }],
+    });
+  });
+  const res = await handle(request("owner"), (k) => env[k], send);
+  if ((await res.json()).toolCalls?.[0].name !== "search_shops") {
+    throw new Error("missing tool");
+  }
+});
+
+Deno.test("rate limit and outage use separate provider keys and Claude returns text only", async () => {
+  const seen: string[] = [];
+  const { send, claims } = gateway([config, gemini, claude], (url, opts) => {
+    const headers = new Headers(opts.headers);
+    seen.push(new URL(url).host);
+    if (seen.length === 1) return new Response("limited", { status: 429 });
+    if (seen.length === 2) return new Response("offline", { status: 503 });
+    const payload = JSON.parse(String(opts.body));
+    if (
+      url !== "https://api.anthropic.com/v1/messages" ||
+      headers.get("x-api-key") !== "claude-only" ||
+      headers.has("authorization") || headers.has("x-goog-api-key") ||
+      !headers.has("anthropic-version") || payload.model !== claude.model ||
+      !payload.system.includes("search_shops") ||
+      JSON.parse(payload.messages[0].content).task !== "draft"
+    ) {
+      throw new Error("wrong Claude request");
+    }
+    return Response.json({
+      content: [{ type: "thinking", thinking: "hidden" }, {
+        type: "text",
+        text: '{"name":"Cafe"}',
+      }],
+    });
+  });
+  const res = await handle(request("draft"), (k) => env[k], send);
+  if (
+    await res.text() !== '{"name":"Cafe"}' || claims() !== 3 ||
+    seen.join(",") !==
+      "model.example,generativelanguage.googleapis.com,api.anthropic.com"
+  ) throw new Error("failover failed");
+});
+
+Deno.test("separate keys for one endpoint can fail over on timeout, never bypassing quota", async () => {
+  for (const limit of [1, 2]) {
+    const keys: string[] = [];
+    const { send } = gateway(
+      [config, { ...config, api_key: "second" }],
+      (_, opts) => {
+        keys.push(new Headers(opts.headers).get("authorization")!);
+        if (keys.length === 1) {
+          throw new DOMException("timeout", "TimeoutError");
+        }
+        return Response.json({
+          choices: [{ message: { content: '{"answer":"OK"}' } }],
+        });
+      },
+      limit,
+    );
+    const res = await handle(request(), (k) => env[k], send);
+    if (
+      keys.length !== limit || res.status !== (limit === 1 ? 429 : 200) ||
+      (limit === 2 && keys[1] !== "Bearer second")
+    ) throw new Error("wrong key or limit");
+  }
+});
+
+Deno.test("stop after three attempts, on refusals, or on invalid responses", async () => {
+  for (const status of [200, 400, 403, 503]) {
+    const { send, claims } = gateway(
+      [config, gemini, claude, config],
+      () => Response.json({ error: "blocked" }, { status }),
+    );
+    const res = await handle(request(), (k) => env[k], send);
+    if (res.status !== 502 || claims() !== (status === 503 ? 3 : 1)) {
+      throw new Error("unexpected retry");
+    }
   }
 });

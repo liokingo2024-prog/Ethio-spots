@@ -16,6 +16,110 @@ function validBase(base: string): boolean {
     !/\/(chat\/completions|models)\/*$/.test(url.pathname);
 }
 
+type Route = {
+  provider: "openai" | "gemini" | "anthropic";
+  model: string;
+  base_url: string;
+  api_key: string;
+};
+
+function validRoute(value: unknown): value is Route {
+  const route = value as Partial<Route> | null;
+  if (
+    !route || typeof route.api_key !== "string" ||
+    !/^[!-~]+$/.test(route.api_key) ||
+    typeof route.model !== "string" || !route.model.trim()
+  ) return false;
+  switch (route.provider) {
+    case "openai":
+      return typeof route.base_url === "string" && validBase(route.base_url);
+    case "gemini":
+      return /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(route.model);
+    case "anthropic":
+      return true;
+    default:
+      return false;
+  }
+}
+
+// Native API keys are only sent to their official hosts. OpenAI-compatible
+// gateways use the administrator's HTTPS prefix and never follow redirects.
+function providerRequest(
+  route: Route,
+  instructions: string,
+  input: string,
+): { url: string; headers: Record<string, string>; payload: object } {
+  const { model, api_key: key } = route;
+  switch (route.provider) {
+    case "gemini":
+      return {
+        url: "https://generativelanguage.googleapis.com/v1beta/models/" +
+          model + ":generateContent",
+        headers: { "x-goog-api-key": key },
+        payload: {
+          systemInstruction: { parts: [{ text: instructions }] },
+          contents: [{ role: "user", parts: [{ text: input }] }],
+          generationConfig: {
+            maxOutputTokens: 1500,
+            responseMimeType: "application/json",
+          },
+        },
+      };
+    case "anthropic":
+      return {
+        url: "https://api.anthropic.com/v1/messages",
+        headers: { "x-api-key": key, "anthropic-version": "2023-06-01" },
+        payload: {
+          model,
+          max_tokens: 1500,
+          system: instructions,
+          messages: [{ role: "user", content: input }],
+        },
+      };
+    case "openai":
+      return {
+        url: route.base_url.replace(/\/+$/, "") + "/chat/completions",
+        headers: { Authorization: "Bearer " + key },
+        payload: {
+          model,
+          max_tokens: 1500,
+          messages: [
+            { role: "system", content: instructions },
+            { role: "user", content: input },
+          ],
+        },
+      };
+  }
+}
+
+async function readReply(provider: Route["provider"], response: Response) {
+  const data = await response.json();
+  let text: string;
+  switch (provider) {
+    case "gemini":
+      text = data.candidates[0].content.parts
+        .filter((part: { thought?: boolean }) => !part.thought)
+        .map((part: { text?: string }) => part.text).join("");
+      break;
+    case "anthropic":
+      text = data.content.filter((part: { type: string }) =>
+        part.type === "text"
+      )
+        .map((part: { text: string }) => part.text).join("");
+      break;
+    case "openai":
+      text = data.choices[0].message.content;
+      break;
+  }
+  const parsed = JSON.parse(
+    text.trim().replace(/^```(?:json)?\s*|\s*```$/gi, ""),
+  );
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("Invalid model response");
+  }
+  return parsed;
+}
+
 export async function handle(
   req: Request,
   env = (key: string) => Deno.env.get(key),
@@ -30,6 +134,7 @@ export async function handle(
   const project = env("SUPABASE_URL"), apikey = env("SUPABASE_ANON_KEY");
   if (!project || !apikey) return json({ error: "AI unavailable" }, 503);
   try {
+    const deadline = Date.now() + 36000;
     const headers = {
       authorization,
       apikey,
@@ -38,6 +143,7 @@ export async function handle(
     const user = await send(project + "/auth/v1/user", {
       headers,
       redirect: "error",
+      signal: AbortSignal.timeout(7000),
     });
     const account = user.ok ? await user.json() : null;
     if (!account?.id || account.is_anonymous) {
@@ -69,64 +175,75 @@ export async function handle(
         authorization: "Bearer " + backend,
         "Content-Type": "application/json",
       },
-      body: "{}",
+      body: JSON.stringify({ p_task: body.input.task }),
       redirect: "error",
       signal: AbortSignal.timeout(8000),
     });
     const config = settings.ok ? await settings.json() : null;
-    const { base_url: base, api_key: key, model } = config ?? {};
-    if (
-      typeof key !== "string" || !/^[!-~]+$/.test(key) ||
-      typeof model !== "string" || !model.trim() ||
-      typeof base !== "string" || !validBase(base)
-    ) return json({ error: "AI unavailable" }, 503);
+    const routes: Route[] = Array.isArray(config)
+      ? config.filter(validRoute).slice(0, 3)
+      : [];
+    if (!routes.length) return json({ error: "AI unavailable" }, 503);
 
-    const quota = await send(project + "/rest/v1/rpc/ethio_claim_ai_call", {
-      method: "POST",
-      headers,
-      body: "{}",
-      redirect: "error",
-    });
-    if (!quota.ok) return json({ error: "Quota check failed" }, 503);
-    if (await quota.json() !== true) {
-      return json({ error: "Daily limit reached" }, 429);
-    }
     const instructions = body.instructions +
       (body.tools
         ? '\nTo use tools return JSON {"toolCalls":[{"name":"tool_name","arguments":{}}]}. Use at most five. Available tools: ' +
           JSON.stringify(body.tools)
         : "\nReturn a final JSON answer. No tool calls.");
-    const response = await send(
-      base.replace(/\/+$/, "") + "/chat/completions",
-      {
+    const input = JSON.stringify({
+      ...body.input,
+      toolResults: body.toolResults,
+    });
+    for (const [i, route] of routes.entries()) {
+      if (deadline - Date.now() < 1000) break;
+      // Each upstream attempt counts toward the existing per-account limit.
+      const quota = await send(project + "/rest/v1/rpc/ethio_claim_ai_call", {
         method: "POST",
+        headers,
+        body: "{}",
         redirect: "error",
-        signal: AbortSignal.timeout(35000),
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: "Bearer " + key,
-        },
-        body: JSON.stringify({
-          model,
-          max_tokens: 1500,
-          messages: [
-            { role: "system", content: instructions },
-            {
-              role: "user",
-              content: JSON.stringify({
-                ...body.input,
-                toolResults: body.toolResults,
-              }),
-            },
-          ],
-        }),
-      },
-    );
-    if (!response.ok) return json({ error: "Model request failed" }, 502);
-    const result = (await response.json()).choices[0].message.content;
-    return json(
-      JSON.parse(result.trim().replace(/^```(?:json)?\s*|\s*```$/gi, "")),
-    );
+        signal: AbortSignal.timeout(4000),
+      });
+      if (!quota.ok) return json({ error: "Quota check failed" }, 503);
+      if (await quota.json() !== true) {
+        return json({ error: "Daily limit reached" }, 429);
+      }
+
+      const { url, headers: auth, payload } = providerRequest(
+        route,
+        instructions,
+        input,
+      );
+      const remaining = deadline - Date.now();
+      if (remaining < 1000) break;
+      const timeout = Math.floor(remaining / (routes.length - i));
+      let response: Response | undefined;
+      try {
+        response = await send(url, {
+          method: "POST",
+          redirect: "error",
+          signal: AbortSignal.timeout(timeout),
+          headers: {
+            "Content-Type": "application/json",
+            ...auth,
+          },
+          body: JSON.stringify(payload),
+        });
+        if (response.ok) return json(await readReply(route.provider, response));
+      } catch (error) {
+        if (
+          (!response && error instanceof TypeError) ||
+          (error instanceof DOMException && error.name === "TimeoutError")
+        ) {
+          continue;
+        }
+        throw error;
+      }
+      await response.body?.cancel();
+      // Never replay a refused or invalid prompt against a different provider.
+      if (![408, 429].includes(response.status) && response.status < 500) break;
+    }
+    return json({ error: "Model request failed" }, 502);
   } catch {
     return json({ error: "AI request failed" }, 502);
   }

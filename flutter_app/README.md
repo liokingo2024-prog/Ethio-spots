@@ -35,17 +35,31 @@ The sign-in button uses [Google's G icon](https://www.gstatic.com/images/brandin
 
 ### AI configuration for the project administrator
 
-Explore chat, listing questions, Shop assistant and listing drafts use the authenticated `ethio-ai` Edge Function automatically. The app has no AI credentials or provider controls. Ordinary accounts, including listing owners, cannot read or modify the settings or call the configuration function.
+Manage models and routing in Supabase. Customers and listing owners have no provider settings. The Flutter app uses the authenticated `ethio-ai` Edge Function for every AI feature.
 
-1. If the directory and quota migrations are already installed, run only [the AI settings migration](../supabase/migrations/20261114000300_ethio_ai_settings.sql) in the [SQL Editor](https://supabase.com/dashboard/project/txwjghrwbxeruhimkxcg/sql/new).
-2. In [Vault](https://supabase.com/dashboard/project/txwjghrwbxeruhimkxcg/integrations/vault/secrets), create a secret named `ethio_ai_key`. Paste the provider key in the secret value field. This keeps the key out of SQL history, Git and the web bundle.
-3. Deploy [index.ts](../supabase/functions/ethio-ai/index.ts) as `ethio-ai` in [Edge Functions](https://supabase.com/dashboard/project/txwjghrwbxeruhimkxcg/functions). Turn off the legacy JWT verification switch for this function. The function verifies each bearer token with Supabase Auth and rejects missing, invalid and anonymous sessions. Alternatively run `supabase functions deploy ethio-ai --project-ref txwjghrwbxeruhimkxcg` from the repository root using the checked-in config.
-4. In the [Table Editor](https://supabase.com/dashboard/project/txwjghrwbxeruhimkxcg/editor), edit row 1 of `public.ethio_ai_settings`. Set `base_url` to the trusted OpenAI-compatible HTTPS API prefix, set `model` to a supported chat model ID and set `enabled` to true. Save. The initial values are `https://api.openai.com/v1` and `gpt-4o-mini`. The function appends `/chat/completions`. The model must support JSON replies.
-5. Sign in and send a message in Explore. An answer or a tool activity confirms the model is responding. A directory fallback alone does not confirm model access.
+1. After installing the directory and quota migrations, run [the multi-provider migration](../supabase/migrations/20261114000400_ethio_ai_providers.sql) in the [SQL Editor](https://supabase.com/dashboard/project/txwjghrwbxeruhimkxcg/sql/new). This works for both a new AI setup and an upgrade from the original settings. The original provider keeps its enabled state, model, base URL and `ethio_ai_key` secret.
+2. Deploy or replace [index.ts](../supabase/functions/ethio-ai/index.ts) as `ethio-ai` in [Edge Functions](https://supabase.com/dashboard/project/txwjghrwbxeruhimkxcg/functions). Turn off legacy JWT verification for this function. The function checks the caller with Supabase Auth and rejects invalid or anonymous sessions. The SQL and function must be updated together because the configuration RPC now takes a task. From the repository root you can also run `supabase functions deploy ethio-ai --project-ref txwjghrwbxeruhimkxcg`.
+3. Add one secret per API key in [Vault](https://supabase.com/dashboard/project/txwjghrwbxeruhimkxcg/integrations/vault/secrets). Use `ethio_ai_key` for the original row and names like `ethio_ai_key_gemini` or `ethio_ai_key_openai_2` for additional keys. Reserve this prefix for AI credentials. Enter the value only in Vault.
+4. In the [Table Editor](https://supabase.com/dashboard/project/txwjghrwbxeruhimkxcg/editor), edit or insert rows in `public.ethio_ai_settings`. Leave the ID automatic. Optionally run [the examples](../supabase/ai-provider-examples.sql) once to add four disabled rows. Choose valid model IDs for your accounts before enabling rows.
+5. Sign in and send a message in Explore or generate a draft. The Edge Function reads the rows on every request. Changes require no app rebuild. Directory search results alone do not confirm model access.
 
-The function reads settings for each request. To change providers, disable the row first, update the Vault secret and URL together, then re-enable it. Only use a URL trusted to receive your key. The provider key is sent only to that endpoint. Supabase supplies the server credential for the restricted configuration RPC. No custom function secrets or AI build flags are needed. Chat history and tool results are not stored in these tables.
+| Column | What to enter |
+| --- | --- |
+| `provider` | `openai` for OpenAI-compatible Chat Completions, `gemini` for Google Gemini, or `anthropic` for Claude |
+| `secret_name` | The matching Vault name. Additional names must start with `ethio_ai_key_` followed by letters, digits, underscores or hyphens. |
+| `model` | The provider's model ID. Use the bare Gemini model ID without `models/`. Choose a model that can follow JSON instructions. |
+| `base_url` | For `openai`, use the trusted HTTPS API prefix, such as `https://api.openai.com/v1`, `https://api.groq.com/openai/v1` or `https://openrouter.ai/api/v1`. The function adds `/chat/completions`. Gemini and Claude always use their official hosts and ignore this column. |
+| `task` | `explore` for discovery chat, `shop` for listing questions, `owner` for Shop assistant, `draft` for listing creation, or `all` for a shared default |
+| `priority` | Lower numbers run first within a task. Ties use the lowest ID. |
+| `enabled` | Only enabled rows with a matching Vault secret are eligible. Disable a row before changing its endpoint or key. |
 
-Each account can make 60 model requests per UTC day. Tool rounds count as requests. Configure a provider spending limit before public use. Temporarily disabling the row prevents new model requests without rebuilding the app. Run [the permission test](../supabase/tests/ai_settings.sql) only on a disposable local Supabase database with no provider key.
+**How fallback works**
+
+Task-specific rows come before `all` rows, even when a shared row has a lower priority number. For example, an `explore` Gemini row with priority 10 and an `all` OpenAI row with priority 100 use Gemini for discovery and OpenAI for other tasks. A second Gemini key can use another `explore` row with priority 20.
+
+Up to three matching rows can be tried per request. Network failures, timeouts, HTTP 408, 429 and 5xx responses allow another attempt. A rejected request, bad credentials or invalid output stops that request. A fallback can send the same prompt, listing excerpts and tool results to another provider. Enable only destinations trusted with that data. For strict separation use only task-specific rows and disable shared rows. Keys go only to their configured endpoints. Never put a key in a URL, SQL history or the Flutter app.
+
+The shared limit is 60 model attempts per signed-in account per UTC day, including fallback attempts and tool rounds. Set spending limits with each provider. Disabling all rows leaves Explore directory search available. Run [the permission and routing test](../supabase/tests/ai_settings.sql) only on a disposable local Supabase database with no provider keys.
 
 ### Verification
 
