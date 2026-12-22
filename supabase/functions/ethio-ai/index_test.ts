@@ -298,6 +298,41 @@ Deno.test("reasoning blocks before the JSON answer are ignored", async () => {
   }
 });
 
+Deno.test("plain prose replies become chat answers but not drafts", async () => {
+  const { send } = gateway([config], () =>
+    Response.json({
+      choices: [
+        { message: { content: "I couldn’t find a plumber nearby." } },
+      ],
+    })
+  );
+  const chat = await handle(request("explore"), (k) => env[k], send);
+  const body = await chat.json();
+  if (
+    chat.status !== 200 ||
+    body.answer !== "I couldn’t find a plumber nearby."
+  ) throw new Error("prose answer lost");
+  const draft = await handle(request("draft"), (k) => env[k], send);
+  if (draft.status !== 502) throw new Error("prose accepted as draft");
+});
+
+Deno.test("JSON wrapped in surrounding prose is extracted", async () => {
+  const { send } = gateway([config], () =>
+    Response.json({
+      choices: [{
+        message: {
+          content: 'Here you go: {"answer":"Yes","shopIds":[]} hope it helps',
+        },
+      }],
+    })
+  );
+  const res = await handle(request(), (k) => env[k], send);
+  const body = await res.json();
+  if (res.status !== 200 || body.answer !== "Yes") {
+    throw new Error("JSON not extracted");
+  }
+});
+
 Deno.test("stop after three attempts, on refusals, or on invalid responses", async () => {
   for (const status of [200, 400, 403, 503]) {
     const { send, claims } = gateway(

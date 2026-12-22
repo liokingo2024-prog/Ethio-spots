@@ -92,7 +92,11 @@ function providerRequest(
   }
 }
 
-async function readReply(provider: Route["provider"], response: Response) {
+async function readReply(
+  provider: Route["provider"],
+  response: Response,
+  allowProseAnswer: boolean,
+) {
   const data = await response.json();
   let text: string;
   switch (provider) {
@@ -112,16 +116,29 @@ async function readReply(provider: Route["provider"], response: Response) {
       break;
   }
   if (typeof text !== "string") throw new Error("Invalid model response");
-  const parsed = JSON.parse(
-    text
-      .replace(/<think(?:ing)?>[\s\S]*?<\/think(?:ing)?>/gi, "")
-      .trim()
-      .replace(/^```(?:json)?\s*|\s*```$/gi, ""),
-  );
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    throw new Error("Invalid model response");
+  const cleaned = text
+    .replace(/<think(?:ing)?>[\s\S]*?<\/think(?:ing)?>/gi, "")
+    .trim()
+    .replace(/^```(?:json)?\s*|\s*```$/gi, "");
+  for (const candidate of [cleaned, outermostObject(cleaned)]) {
+    if (!candidate) continue;
+    try {
+      const parsed = JSON.parse(candidate);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        return parsed;
+      }
+    } catch { /* try the next shape */ }
   }
-  return parsed;
+  if (allowProseAnswer && cleaned) {
+    return { answer: cleaned.slice(0, 4000) };
+  }
+  throw new Error("Invalid model response");
+}
+
+function outermostObject(text: string): string {
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  return start >= 0 && end > start ? text.slice(start, end + 1) : "";
 }
 
 export async function handle(
@@ -235,7 +252,13 @@ export async function handle(
         });
         if (response.ok) {
           try {
-            return json(await readReply(route.provider, response));
+            return json(
+              await readReply(
+                route.provider,
+                response,
+                body.input.task !== "draft",
+              ),
+            );
           } catch (error) {
             console.error(
               "ethio-ai invalid model reply",
