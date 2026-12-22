@@ -32,7 +32,7 @@ class _ShopAssistantState extends State<ShopAssistant> {
   bool get localSearch => !widget.owner && selected == null && !d.api.available;
   bool get busy => pending != null;
   bool get adding => busy && replacing == null;
-  String get scope =>
+  String get chatScope =>
       widget.owner ? 'owner' : widget.spot == null ? 'explore' : 'shop';
   String? get scopeShopId => widget.owner ? selected?.id : widget.spot?.id;
   List<ChatTurn> get turns => chat.turns;
@@ -41,7 +41,8 @@ class _ShopAssistantState extends State<ShopAssistant> {
   void initState() {
     super.initState();
     chat =
-        d.latestChat(scope, scopeShopId) ?? d.newChat(scope, scopeShopId);
+        d.latestChat(chatScope, scopeShopId) ??
+        d.newChat(chatScope, scopeShopId);
   }
 
   @override
@@ -53,7 +54,7 @@ class _ShopAssistantState extends State<ShopAssistant> {
 
   void clear() {
     setState(() {
-      chat = d.newChat(scope, scopeShopId);
+      chat = d.newChat(chatScope, scopeShopId);
       origin = null;
       failed = null;
       input.clear();
@@ -165,12 +166,12 @@ class _ShopAssistantState extends State<ShopAssistant> {
       isScrollControlled: true,
       builder: (_) => _ChatHistorySheet(
         d: d,
-        scope: scope,
+        scope: chatScope,
         shopId: scopeShopId,
         activeId: chat.id,
         onDeleteActive: () {
           setState(() {
-            chat = d.newChat(scope, scopeShopId);
+            chat = d.newChat(chatScope, scopeShopId);
             origin = null;
             failed = null;
             error = null;
