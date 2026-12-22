@@ -16,6 +16,7 @@ import 'ai_api.dart';
 import 'directory.dart';
 import 'directions.dart';
 import 'embeddings.dart';
+import 'google_auth.dart';
 
 part 'supabase_auth.dart';
 part 'i18n.dart';
@@ -62,7 +63,8 @@ Future<void> _loadSearch(Directory directory) async {
 
 class EthioSpots extends StatelessWidget {
   final Directory data;
-  const EthioSpots(this.data, {super.key});
+  final bool signInFailed;
+  const EthioSpots(this.data, {super.key, this.signInFailed = false});
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: data,
@@ -157,7 +159,9 @@ class EthioSpots extends StatelessWidget {
             Expanded(child: child!),
           ],
         ),
-        home: data.onboarded ? Shell(data) : OnboardingFlow(data),
+        home: data.onboarded
+            ? Shell(data)
+            : OnboardingFlow(data, signInFailed: signInFailed),
       );
     },
   );

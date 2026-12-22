@@ -11,13 +11,14 @@ const _publicKey = _useDefaultProject
     ? 'sb_publishable_GwNvX0MixfaIML1TBEQdSQ_ePiPDz7G'
     : _keyOverride;
 const _demo = bool.fromEnvironment('DEMO_MODE');
-const _google = bool.fromEnvironment('SUPABASE_GOOGLE_ENABLED');
+const _google = bool.fromEnvironment(
+  'SUPABASE_GOOGLE_ENABLED',
+  defaultValue: true,
+);
 
 String? _redirect({bool recovery = false}) {
   if (!kIsWeb) return null;
-  return Uri.parse(
-    '${Uri.base.origin}${Uri.base.path}',
-  ).replace(queryParameters: recovery ? {'recovery': '1'} : null).toString();
+  return authRedirect(Uri.base, recovery: recovery).toString();
 }
 
 Future<void> _bootstrap(SharedPreferences prefs) async {
@@ -48,6 +49,11 @@ Future<void> _bootstrap(SharedPreferences prefs) async {
     final supabase = await Supabase.initialize(
       url: _projectUrl,
       publishableKey: _publicKey,
+      // Explicit OAuth failures have no session to exchange. Let the gate
+      // display the error once without a second auth event rebuilding it.
+      authOptions: FlutterAuthClientOptions(
+        detectSessionInUri: !kIsWeb || !failedAuthRedirect(Uri.base),
+      ),
       debug: false,
     );
     runApp(_SessionGate(prefs, supabase.client, recovery));
@@ -110,11 +116,12 @@ class _SessionGateState extends State<_SessionGate> {
   late final StreamSubscription<AuthState> events;
   late Directory directory;
   bool loading = false, failed = false, recovery = false;
+  bool signInFailed = false;
   @override
   void initState() {
     super.initState();
     recovery = widget.recovery && widget.client.auth.currentSession != null;
-    load();
+    load(signInFailed: kIsWeb && failedAuthRedirect(Uri.base));
     events = widget.client.auth.onAuthStateChange.listen(
       (event) {
         if (event.event == AuthChangeEvent.passwordRecovery) {
@@ -128,20 +135,26 @@ class _SessionGateState extends State<_SessionGate> {
         load();
       },
       onError: (Object error) {
-        if (mounted) {
-          setState(() {
-            failed = true;
-            loading = false;
-          });
+        if (!mounted) return;
+        // Supabase also emits errors when exchanging an invalid code.
+        if (widget.client.auth.currentSession == null) {
+          recovery = false;
+          load(signInFailed: true);
+          return;
         }
+        setState(() {
+          failed = true;
+          loading = false;
+        });
       },
     );
   }
 
-  void load() async {
+  void load({bool signInFailed = false}) async {
     final store = SupabaseStore(widget.client);
     final d = Directory(widget.prefs, store: store);
     setState(() {
+      this.signInFailed = signInFailed && store.userId == null;
       directory = d;
       failed = false;
       loading = store.userId != null && !recovery;
@@ -195,12 +208,17 @@ class _SessionGateState extends State<_SessionGate> {
         ),
       );
     }
-    return EthioSpots(directory, key: ObjectKey(directory));
+    return EthioSpots(
+      directory,
+      key: ObjectKey(directory),
+      signInFailed: signInFailed,
+    );
   }
 }
 
 class _AccountForm extends StatefulWidget {
-  const _AccountForm(this.client, {this.onRecovered});
+  const _AccountForm(this.client, {this.onRecovered, this.initialError});
+  final String? initialError;
   final SupabaseClient client;
   final VoidCallback? onRecovered;
   @override
@@ -210,7 +228,9 @@ class _AccountForm extends StatefulWidget {
 class _AccountFormState extends State<_AccountForm> {
   final email = TextEditingController(), password = TextEditingController();
   bool register = false, busy = false, hidden = true;
-  String? error, notice;
+  bool startingGoogle = false;
+  late String? error = widget.initialError;
+  String? notice;
   bool get recovery => widget.onRecovered != null;
 
   @override
@@ -226,14 +246,26 @@ class _AccountFormState extends State<_AccountForm> {
     final auth = widget.client.auth;
     setState(() {
       busy = true;
+      startingGoogle = google;
       error = null;
       notice = null;
     });
     try {
       if (google) {
+        final available = await googleProviderEnabled(
+          Uri.parse(_projectUrl),
+          _publicKey,
+        );
+        if (!mounted) return;
+        if (!available) {
+          error =
+              'Google sign-in is not enabled yet. Please use email for now.';
+          return;
+        }
         if (!await auth.signInWithOAuth(
           OAuthProvider.google,
           redirectTo: _redirect(),
+          queryParams: const {'prompt': 'select_account'},
         )) {
           error = 'Could not open Google sign-in.';
         }
@@ -275,7 +307,12 @@ class _AccountFormState extends State<_AccountForm> {
       error =
           'Could not connect. Check your internet connection and try again.';
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted) {
+        setState(() {
+          busy = false;
+          startingGoogle = false;
+        });
+      }
     }
   }
 
@@ -301,6 +338,45 @@ class _AccountFormState extends State<_AccountForm> {
             ),
             space,
             if (!recovery) ...[
+              if (_google && kIsWeb) ...[
+                OutlinedButton.icon(
+                  onPressed: busy ? null : () => submit(google: true),
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: const Color(0xff1f1f1f),
+                    minimumSize: const Size(0, 48),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    side: const BorderSide(color: Color(0xff747775)),
+                  ),
+                  icon: startingGoogle
+                      ? const SizedBox.square(
+                          dimension: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: pine,
+                          ),
+                        )
+                      : Image.asset(
+                          'assets/google-sign-in.png',
+                          width: 20,
+                          height: 20,
+                          excludeFromSemantics: true,
+                        ),
+                  label: const Text('Continue with Google'),
+                ),
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 16),
+                  child: Row(
+                    children: [
+                      Expanded(child: Divider()),
+                      gutter,
+                      Text('or'),
+                      gutter,
+                      Expanded(child: Divider()),
+                    ],
+                  ),
+                ),
+              ],
               TextField(
                 controller: email,
                 enabled: !busy,
@@ -356,17 +432,9 @@ class _AccountFormState extends State<_AccountForm> {
             space,
             FilledButton(
               onPressed: busy ? null : () => submit(),
-              child: Text(busy ? 'Please wait…' : title),
+              child: Text(busy && !startingGoogle ? 'Please wait…' : title),
             ),
             if (!recovery) ...[
-              if (_google && kIsWeb) ...[
-                space,
-                OutlinedButton.icon(
-                  onPressed: busy ? null : () => submit(google: true),
-                  icon: const Icon(Icons.g_mobiledata_rounded),
-                  label: const Text('Continue with Google'),
-                ),
-              ],
               TextButton(
                 onPressed: busy
                     ? null

@@ -61,24 +61,27 @@ void main() {
     expect(mine.listingType, 'place');
   });
 
+  testWidgets('Cancelled OAuth returns to a usable sign-in form', (t) async {
+    SharedPreferences.setMockInitialValues({});
+    final d = await signedOutDirectory(t);
+    await t.pumpWidget(EthioSpots(d, signInFailed: true));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Sign-in was cancelled'), findsOneWidget);
+    expect(find.byType(Shell), findsNothing);
+    await t.tap(find.text('Sign In'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Sign-in was cancelled'), findsNothing);
+    expect(find.text('Enter your email address.'), findsOneWidget);
+    expect(d.onboarded, isFalse);
+  });
+
   testWidgets(
     'cloud startup ignores old local roles and sign-in cannot bypass authentication',
     (t) async {
       SharedPreferences.setMockInitialValues({
         'directory.v1': '{"onboarded":true,"role":"owner"}',
       });
-      final client = (await t.runAsync(
-        () async => SupabaseClient(
-          'https://example.invalid',
-          'sb_publishable_test',
-          authOptions: const AuthClientOptions(autoRefreshToken: false),
-        ),
-      ))!;
-      addTearDown(client.dispose);
-      final d = Directory(
-        await SharedPreferences.getInstance(),
-        store: SupabaseStore(client),
-      );
+      final d = await signedOutDirectory(t);
       expect(d.onboarded, isFalse);
       expect(d.shops, isEmpty);
       await t.pumpWidget(EthioSpots(d));
@@ -98,5 +101,20 @@ void main() {
       expect(find.text('Select Your Role'), findsNothing);
       expect(d.onboarded, isFalse);
     },
+  );
+}
+
+Future<Directory> signedOutDirectory(WidgetTester t) async {
+  final client = (await t.runAsync(
+    () async => SupabaseClient(
+      'https://example.invalid',
+      'sb_publishable_test',
+      authOptions: const AuthClientOptions(autoRefreshToken: false),
+    ),
+  ))!;
+  addTearDown(client.dispose);
+  return Directory(
+    await SharedPreferences.getInstance(),
+    store: SupabaseStore(client),
   );
 }

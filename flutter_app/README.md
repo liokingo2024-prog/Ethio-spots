@@ -12,9 +12,19 @@ supabase db push --dry-run
 supabase db push
 ```
 
-Enable Email in Authentication. Set the site URL to the deployed Pages URL, including the repository subpath and trailing slash. Allow that exact URL, its `?recovery=1` variant and the development equivalents `http://localhost:3999/` and `http://localhost:3999/?recovery=1`. Email confirmations and password reset links use PKCE. Open them in the browser that started the request. For Google sign-in, configure Google's provider in Supabase and set `SUPABASE_GOOGLE_ENABLED=true`.
+Enable Email in Authentication. Set the site URL to the deployed Pages URL, including the repository subpath and trailing slash. Allow that exact URL, its `?recovery=1` variant and the development equivalents `http://localhost:3999/` and `http://localhost:3999/?recovery=1`. Email confirmations and password reset links use PKCE. Open them in the browser that started the request.
 
-Flutter and GitHub Pages use the public client settings for project `txwjghrwbxeruhimkxcg` in [supabase_auth.dart](lib/supabase_auth.dart) by default. To target another project, set both `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` as repository Actions variables or pass both as Flutter `--dart-define` options. The optional variables `SUPABASE_GOOGLE_ENABLED` and `SUPABASE_AI_ENABLED` default to false. The deployment workflow stops before publishing if only one override is supplied. All Flutter build variables are public. Keep database passwords, access tokens, service-role keys and AI keys out of the web build and repository.
+Flutter and GitHub Pages use the public client settings for project `txwjghrwbxeruhimkxcg` in [supabase_auth.dart](lib/supabase_auth.dart) by default. To target another project, set both `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` as repository Actions variables or pass both as Flutter `--dart-define` options. The web build offers Google sign-in by default. Set `SUPABASE_GOOGLE_ENABLED=false` to hide it. Server-side AI defaults to off. The deployment workflow stops before publishing if only one override is supplied. All Flutter build variables are public. Keep database passwords, access tokens, service-role keys and AI keys out of the web build and repository.
+
+### Google sign-in for web
+
+1. In [Google Auth Platform](https://console.cloud.google.com/auth/clients), configure the app's branding and audience. If the audience is in testing, add the Google accounts that will test it.
+2. Create a **Web application** OAuth client. Use `https://liokingo2024-prog.github.io` for the deployed JavaScript origin and `https://txwjghrwbxeruhimkxcg.supabase.co/auth/v1/callback` for the authorized redirect URI.
+3. In [Supabase Auth providers](https://supabase.com/dashboard/project/txwjghrwbxeruhimkxcg/auth/providers), open **Google**, enable it, enter the web client ID and client secret, and save. The secret belongs only in the provider configuration.
+4. In [Supabase URL Configuration](https://supabase.com/dashboard/project/txwjghrwbxeruhimkxcg/auth/url-configuration), allow `https://liokingo2024-prog.github.io/Ethio-spots/` and use it as the site URL. Add `http://localhost:3999/` for local tests.
+5. Choose **Continue with Google** on either account form. The app checks the provider setting on every tap, then starts Supabase OAuth with PKCE in the same tab. New accounts select a role. Returning accounts load their directory. Enabling the provider after deploying this version requires no rebuild.
+
+The sign-in button uses [Google's G icon](https://www.gstatic.com/images/branding/product/2x/googleg_48dp.png), bundled with the app.
 
 ### Data and permissions
 

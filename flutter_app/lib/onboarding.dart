@@ -20,7 +20,8 @@ String cleanTelegram(String raw) {
 
 class OnboardingFlow extends StatefulWidget {
   final Directory data;
-  const OnboardingFlow(this.data, {super.key});
+  final bool signInFailed;
+  const OnboardingFlow(this.data, {super.key, this.signInFailed = false});
   @override
   State<OnboardingFlow> createState() => _OnboardingFlowState();
 }
@@ -29,6 +30,23 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   late _Step step = widget.data.store?.userId != null
       ? _Step.role
       : _Step.welcome;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.signInFailed) {
+      // Wait for the web view to receive focus before mounting the form.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        setState(() {
+          step = _Step.signIn;
+          error =
+              'Sign-in was cancelled or the link expired. Please try again.';
+        });
+      });
+    }
+  }
+
   String role = '';
   String? error;
   bool passwordVisible = false;
@@ -401,7 +419,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     if (d.online) {
       return _page(
         title: t(d, 'welcomeTitle'),
-        children: [_AccountForm(d.store!.client)],
+        children: [_AccountForm(d.store!.client, initialError: error)],
       );
     }
     final scheme = Theme.of(context).colorScheme;
