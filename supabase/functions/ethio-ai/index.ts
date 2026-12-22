@@ -111,8 +111,12 @@ async function readReply(provider: Route["provider"], response: Response) {
       text = data.choices[0].message.content;
       break;
   }
+  if (typeof text !== "string") throw new Error("Invalid model response");
   const parsed = JSON.parse(
-    text.trim().replace(/^```(?:json)?\s*|\s*```$/gi, ""),
+    text
+      .replace(/<think(?:ing)?>[\s\S]*?<\/think(?:ing)?>/gi, "")
+      .trim()
+      .replace(/^```(?:json)?\s*|\s*```$/gi, ""),
   );
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new Error("Invalid model response");

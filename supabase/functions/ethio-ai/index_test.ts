@@ -281,6 +281,23 @@ Deno.test("separate keys for one endpoint can fail over on timeout, never bypass
   }
 });
 
+Deno.test("reasoning blocks before the JSON answer are ignored", async () => {
+  const { send } = gateway([config], () =>
+    Response.json({
+      choices: [{
+        message: {
+          content:
+            '<think>The user said hi.\n{"answer":"draft"}\n</think>\n\n{"answer":"pong"}',
+        },
+      }],
+    })
+  );
+  const res = await handle(request(), (k) => env[k], send);
+  if (await res.text() !== '{"answer":"pong"}') {
+    throw new Error("reasoning leaked into reply");
+  }
+});
+
 Deno.test("stop after three attempts, on refusals, or on invalid responses", async () => {
   for (const status of [200, 400, 403, 503]) {
     const { send, claims } = gateway(
