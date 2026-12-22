@@ -65,6 +65,21 @@ class _ShopAssistantState extends State<ShopAssistant> {
   MapPoint? origin;
   ({String question, ChatTurn? replace})? failed;
 
+  void scrollToLatest() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !scroll.hasClients) return;
+      if (MediaQuery.disableAnimationsOf(context)) {
+        scroll.jumpTo(0);
+      } else {
+        scroll.animateTo(
+          0,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+        );
+      }
+    });
+  }
+
   Future<void> ask(String text, {ChatTurn? replace}) async {
     final question = text.trim();
     if (busy || question.isEmpty) return;
@@ -97,6 +112,7 @@ class _ShopAssistantState extends State<ShopAssistant> {
         turns[index] = turn;
       }
       if (mounted) setState(() {});
+      if (replace == null) scrollToLatest();
       await d.saveChat(chat);
     } on AiError catch (e) {
       if (!mounted) return;
@@ -186,6 +202,7 @@ class _ShopAssistantState extends State<ShopAssistant> {
       failed = null;
       error = null;
     });
+    scrollToLatest();
   }
 
   Future<String?> editText(
@@ -698,42 +715,49 @@ class _ShopAssistantState extends State<ShopAssistant> {
                   Expanded(
                     child: turns.isEmpty && !busy
                         ? welcome()
-                        : ListView.builder(
+                        : Scrollbar(
                             controller: scroll,
-                            reverse: true,
-                            keyboardDismissBehavior:
-                                ScrollViewKeyboardDismissBehavior.onDrag,
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            itemCount: turns.length + (adding ? 1 : 0),
-                            // Keep a loaded route with its exchange when new
-                            // questions shift the reverse list by one row.
-                            findChildIndexCallback: (key) {
-                              if (key is! ObjectKey) return null;
-                              final index = turns.indexOf(
-                                key.value as ChatTurn,
-                              );
-                              if (index < 0 || turns[index] == replacing) {
-                                return null;
-                              }
-                              return turns.length -
-                                  1 -
-                                  index +
-                                  (adding ? 1 : 0);
-                            },
-                            itemBuilder: (context, i) {
-                              if (adding && i == 0) {
-                                return exchange(pending!, null);
-                              }
-                              final turn =
-                                  turns[turns.length -
-                                      1 -
-                                      i +
-                                      (adding ? 1 : 0)];
-                              if (turn == replacing) {
-                                return exchange(pending!, null);
-                              }
-                              return exchange(turn.question, turn);
-                            },
+                            thumbVisibility: true,
+                            interactive: true,
+                            thickness: 6,
+                            radius: const Radius.circular(8),
+                            child: ListView.builder(
+                              controller: scroll,
+                              reverse: true,
+                              keyboardDismissBehavior:
+                                  ScrollViewKeyboardDismissBehavior.onDrag,
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              itemCount: turns.length + (adding ? 1 : 0),
+                              // Keep a loaded route with its exchange when new
+                              // questions shift the reverse list by one row.
+                              findChildIndexCallback: (key) {
+                                if (key is! ObjectKey) return null;
+                                final index = turns.indexOf(
+                                  key.value as ChatTurn,
+                                );
+                                if (index < 0 || turns[index] == replacing) {
+                                  return null;
+                                }
+                                return turns.length -
+                                    1 -
+                                    index +
+                                    (adding ? 1 : 0);
+                              },
+                              itemBuilder: (context, i) {
+                                if (adding && i == 0) {
+                                  return exchange(pending!, null);
+                                }
+                                final turn =
+                                    turns[turns.length -
+                                        1 -
+                                        i +
+                                        (adding ? 1 : 0)];
+                                if (turn == replacing) {
+                                  return exchange(pending!, null);
+                                }
+                                return exchange(turn.question, turn);
+                              },
+                            ),
                           ),
                   ),
                   if (error != null)
