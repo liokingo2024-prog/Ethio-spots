@@ -4,7 +4,7 @@ A Flutter guide to places and service providers in Ethiopia. The Flutter project
 
 ## Supabase setup
 
-The web app uses Supabase Auth, Postgres and the Data API. Start with an empty project or inspect existing objects before applying the two migrations in [supabase/migrations](../supabase/migrations). Run these commands from the repository root with an authenticated Supabase CLI.
+The web app uses Supabase Auth, Postgres and the Data API. Start with an empty project or inspect existing objects before applying the migrations in [supabase/migrations](../supabase/migrations). Run these commands from the repository root with an authenticated Supabase CLI.
 
 ```sh
 supabase link --project-ref txwjghrwbxeruhimkxcg
@@ -14,7 +14,7 @@ supabase db push
 
 Enable Email in Authentication. Set the site URL to the deployed Pages URL, including the repository subpath and trailing slash. Allow that exact URL, its `?recovery=1` variant and the development equivalents `http://localhost:3999/` and `http://localhost:3999/?recovery=1`. Email confirmations and password reset links use PKCE. Open them in the browser that started the request.
 
-Flutter and GitHub Pages use the public client settings for project `txwjghrwbxeruhimkxcg` in [supabase_auth.dart](lib/supabase_auth.dart) by default. To target another project, set both `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` as repository Actions variables or pass both as Flutter `--dart-define` options. The web build offers Google sign-in by default. Set `SUPABASE_GOOGLE_ENABLED=false` to hide it. Server-side AI defaults to off. The deployment workflow stops before publishing if only one override is supplied. All Flutter build variables are public. Keep database passwords, access tokens, service-role keys and AI keys out of the web build and repository.
+Flutter and GitHub Pages use the public client settings for project `txwjghrwbxeruhimkxcg` in [supabase_auth.dart](lib/supabase_auth.dart) by default. To target another project, set both `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` as repository Actions variables or pass both as Flutter `--dart-define` options. The web build offers Google sign-in by default. Set `SUPABASE_GOOGLE_ENABLED=false` to hide it. AI starts disabled in the database. The deployment workflow stops before publishing if only one override is supplied. All Flutter build variables are public. Keep database passwords, access tokens, service-role keys and AI keys out of the web build and repository.
 
 ### Google sign-in for web
 
@@ -33,11 +33,19 @@ The sign-in button uses [Google's G icon](https://www.gstatic.com/images/brandin
 - Cloud mode starts with the project's rows. It leaves old local listings, simulated owners, reviews and photos on their original device. No old record is automatically assigned to a real account or published.
 - Listing and review photos accept a public HTTPS URL. The external image host must allow web access from the app origin. No image bytes, Supabase Storage buckets or third-party upload tokens are used. The photo host can receive standard browser image requests. Use public links that do not contain credentials.
 
-### Optional server-side AI
+### AI configuration for the project administrator
 
-Deploy `supabase functions deploy ethio-ai` from the repository root after applying the quota migration. Set `ETHIO_AI_KEY` and `ETHIO_AI_MODEL` in Supabase Edge Function secrets. Set `ETHIO_AI_BASE_URL` to the trusted HTTPS API prefix for an OpenAI-compatible model if needed. It defaults to `https://api.openai.com/v1`. The function checks each caller with Supabase Auth and the database, then forwards the prompt and allowed tool definitions to the model. Each account can make 60 model requests per UTC day. Tool rounds each count as a request. Set a spending limit with the model provider before public use.
+Explore chat, listing questions, Shop assistant and listing drafts use the authenticated `ethio-ai` Edge Function automatically. The app has no AI credentials or provider controls. Ordinary accounts, including listing owners, cannot read or modify the settings or call the configuration function.
 
-Select **Supabase** in AI settings to test the function. Enable `SUPABASE_AI_ENABLED=true` at build time to make it the default. Chat, tool results and test credentials stay out of the database. Search works without the function.
+1. If the directory and quota migrations are already installed, run only [the AI settings migration](../supabase/migrations/20261114000300_ethio_ai_settings.sql) in the [SQL Editor](https://supabase.com/dashboard/project/txwjghrwbxeruhimkxcg/sql/new).
+2. In [Vault](https://supabase.com/dashboard/project/txwjghrwbxeruhimkxcg/integrations/vault/secrets), create a secret named `ethio_ai_key`. Paste the provider key in the secret value field. This keeps the key out of SQL history, Git and the web bundle.
+3. Deploy [index.ts](../supabase/functions/ethio-ai/index.ts) as `ethio-ai` in [Edge Functions](https://supabase.com/dashboard/project/txwjghrwbxeruhimkxcg/functions). Turn off the legacy JWT verification switch for this function. The function verifies each bearer token with Supabase Auth and rejects missing, invalid and anonymous sessions. Alternatively run `supabase functions deploy ethio-ai --project-ref txwjghrwbxeruhimkxcg` from the repository root using the checked-in config.
+4. In the [Table Editor](https://supabase.com/dashboard/project/txwjghrwbxeruhimkxcg/editor), edit row 1 of `public.ethio_ai_settings`. Set `base_url` to the trusted OpenAI-compatible HTTPS API prefix, set `model` to a supported chat model ID and set `enabled` to true. Save. The initial values are `https://api.openai.com/v1` and `gpt-4o-mini`. The function appends `/chat/completions`. The model must support JSON replies.
+5. Sign in and send a message in Explore. An answer or a tool activity confirms the model is responding. A directory fallback alone does not confirm model access.
+
+The function reads settings for each request. To change providers, disable the row first, update the Vault secret and URL together, then re-enable it. Only use a URL trusted to receive your key. The provider key is sent only to that endpoint. Supabase supplies the server credential for the restricted configuration RPC. No custom function secrets or AI build flags are needed. Chat history and tool results are not stored in these tables.
+
+Each account can make 60 model requests per UTC day. Tool rounds count as requests. Configure a provider spending limit before public use. Temporarily disabling the row prevents new model requests without rebuilding the app. Run [the permission test](../supabase/tests/ai_settings.sql) only on a disposable local Supabase database with no provider key.
 
 ### Verification
 
@@ -61,7 +69,7 @@ Build a static web version with `flutter build web`. Serve the contents of `buil
 ## Try it
 
 - **Onboarding** opens on first launch. Sign in or register, then pick a role. Customers enter a name and local phone number. Business owners and service providers start in My listings and use the unified editor. Use the menu or Profile to sign out.
-- **Explore** searches names, areas, service coverage, categories, descriptions and menu items, with category suggestions as you type. Sort by nearest, highest rated or saved only. The bottom bar and the menu in the Explore header share four tabs — Explore, Saved, My listings and Profile. The menu also shows saved and managed listing counts, language, dark mode, AI settings, app information and sign out. Open a place for its landmark, hours with an open/closed indicator, accepted payments, Telegram/WhatsApp/Call shortcuts, an inline review form with rating breakdown, and a Location tab with an interactive OpenStreetMap map pinned to the spot, its coordinates, directions and copy address.
+- **Explore** searches names, areas, service coverage, categories, descriptions and menu items, with category suggestions as you type. Sort by nearest, highest rated or saved only. The bottom bar and the menu in the Explore header share four tabs — Explore, Saved, My listings and Profile. The menu also shows saved and managed listing counts, language, dark mode, app information and sign out. Open a place for its landmark, hours with an open/closed indicator, accepted payments, Telegram/WhatsApp/Call shortcuts, an inline review form with rating breakdown, and a Location tab with an interactive OpenStreetMap map pinned to the spot, its coordinates, directions and copy address.
 - **Saved** is the collection of bookmarked spots, two columns wide on large screens, with per-category actions (Get Directions, Book a Guide, View Exhibition) and details.
 - **My location** is the crosshair below the zoom buttons. It requests a single device position when tapped. In the shop picker, check the position before saving it as the shop’s pin. In Location it sets a temporary starting point. Choosing a starting point leaves the shop pin unchanged. Web location requires HTTPS or localhost. You can also tap or drag the picker if location access is unavailable.
 - **Missing shop pins** show a map overview without a destination marker. Owners can use **Set shop pin** in the Location tab. The app restores known sample locations for matching older records. A pin explicitly saved at the default map center is now kept.
@@ -74,9 +82,7 @@ For an isolated demo, run `flutter run -d chrome --dart-define=DEMO_MODE=true` w
 
 ## API chat and shop drafts
 
-Without an API connection, Explore chat runs a local directory search. Try “phone repair in Sebeta” or “plumber near me”. For mobile providers, check the listed coverage or include your area in the query. Local search does not estimate your distance from a provider. Connect an API for conversational answers, follow-ups, Shop assistant and AI drafts.
-
-Open **Profile → AI settings** or **Explore → AI chat → Set up AI**. For a direct provider test choose **Gemini** or **OpenAI compatible**, enter a temporary test key, check the model ID for your account and tap **Test and connect**. The test sends a small request with no directory data. The provider may charge for requests. Keys stay in memory for this session and clear on disconnect, sign-out or restart. Use test keys only on trusted devices. A browser user can inspect network requests.
+Explore chat falls back to directory search when the AI service is unavailable. Try “phone repair in Sebeta” or “plumber near me”. For mobile providers, check the listed coverage or include your area in the query. Local search does not estimate your distance from a provider. Conversational replies, Shop assistant and drafts require the server function.
 
 - The floating **AI chat** button at the bottom right of Explore opens a conversation with your search text. It shrinks to a sparkle icon as you scroll. Try “I need a quiet café in Bole” followed by “Which of those take M-Pesa?” Tap a recommendation to open the actual listing. When connected, sending a message or tapping a suggestion makes an API call. Typing in search and opening chat make no AI calls.
 - **Ask about this spot** on a detail page uses the selected listing and review excerpts. **My listings → Shop assistant** adds activity and review counts from the selected owned shop. Switching shops clears the conversation.
@@ -91,33 +97,7 @@ Explore sends up to 40 visible listings from the current local directory, with s
 - **Shop assistant** can prepare a new shop, suggest changes to the selected shop or draft a reply. Open the suggested action, check and edit the form, then select **Save listing** or **Post reply**. Canceling leaves the directory unchanged. Switching shops clears the conversation.
 - Use the pencil to edit and resubmit a question or the circular arrow to retry. Both replace the selected exchange on success using only earlier messages as context. Later messages stay in the chat. Use the trash icon to delete a question and its answer. Deletion affects local chat history only. It does not reverse saved actions or erase data already processed by the API.
 
-Gemini and OpenAI receive function declarations scoped to the current screen. Compatible gateways that reject the tools parameter with HTTP 400 or 422 get a JSON fallback. Each question can trigger up to three batches of five tool calls followed by a final answer. Providers may charge for each API request. Tool results can include listing contacts, review excerpts, distances and local owner activity. All tools run against the app's local directory.
-
-### OpenAI-compatible servers
-
-1. Choose **OpenAI compatible**. Leave **Base URL** at `https://api.openai.com/v1` for OpenAI or enter the trusted server’s full API prefix, such as `https://gateway.example.com/api/v1`. Changing the URL clears the typed key. The app reuses a session key only for the same base URL.
-2. Enter the server’s API key. Custom servers that accept unauthenticated calls can use a blank key.
-3. Tap **Fetch models** to load `GET {base}/models`. Search for a chat model and select its ID. You can also type an ID directly if the server does not list models. The refresh button reloads the list.
-4. Tap **Test and connect**. Chat, shop assistance and drafts use `POST {base}/chat/completions`. The model must follow JSON output instructions. The server receives the supplied key as a bearer token on both requests.
-
-Use HTTPS. For local development, HTTP loopback addresses are accepted if the platform permits them. For web builds, the server must allow CORS for the app origin, GET, POST, OPTIONS and the Authorization and Content-Type headers.
-
-### Legacy Firebase endpoint for demo mode
-
-The standalone demo retains the Firebase HTTPS test option. The Supabase build uses the authenticated Edge Function instead.
-
-The app expects a JSON POST endpoint, such as a Firebase HTTPS `onRequest` function. Return a JSON object directly with a 2xx status. Allow CORS for your web origin, including OPTIONS and the Content-Type header. The client sends no provider key or Firebase identity token to this endpoint. The server should validate inputs and limit usage. Never use client-supplied shop or owner fields as authorization. The app still uses its local directory and has no Firestore connection.
-
-| Request task | Other JSON fields | Example response |
-| --- | --- | --- |
-| `test` | None | `{"ok":true}` |
-| `explore` | `question`, `shops`, `history`, `language`, `addisTime` | `{"answer":"Try Lalibela Cafe in Bole.","shopIds":["lalibela"]}` |
-| `shop` or `owner` | Same fields, scoped to one shop | `{"answer":"Two reviews are waiting for replies.","shopIds":[]}` |
-| `draft` | `notes`, `existing`, `categories`, `paymentOptions`, `language` | `{"name":"Mimi Coffee","area":"Bole","category":"Coffee","description":"Mimi Coffee serves espresso.","payments":["Cash"]}` |
-
-For chat, the request includes the allowed function declarations in `tools`. Explore also sends `hasStartingPoint`. Firebase can respond with a final answer as above or a request such as `{"toolCalls":[{"name":"search_shops","arguments":{"query":"coffee in Bole"}}]}`. The app validates the calls and sends the original request with cumulative `toolResults` entries containing `name`, `arguments` and `result`. Return a final answer when no more calls are needed or when `tools` is absent. See `lib/assistant_tools.dart` for the nine functions and their arguments.
-
-The draft may include a nine-digit local `phone` supplied in the notes. The client checks categories, payment options and phone numbers. See `lib/assistant_data.dart` for the exact payloads. Tests use simulated HTTP responses, so running them requires no credentials.
+The Edge Function describes the available tools to the model and requests JSON responses. Each question can trigger up to three batches of five tool calls followed by a final answer. Providers may charge for each API request. Tool results can include listing contacts, review excerpts, distances and owner activity. All tools run against the signed-in user’s loaded directory.
 
 ## On-device smart search
 

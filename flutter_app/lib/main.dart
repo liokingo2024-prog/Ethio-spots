@@ -31,7 +31,6 @@ part 'map.dart';
 part 'shop_directions.dart';
 part 'assistant.dart';
 part 'assistant_activity.dart';
-part 'ai_settings.dart';
 part 'draft_page.dart';
 
 const pine = Color(0xff10523f);
@@ -378,16 +377,6 @@ class Settings extends StatelessWidget {
     Panel(
       Column(
         children: [
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.auto_awesome_rounded),
-            title: Text(aiSettingsTitle(d), style: strong),
-            subtitle: Text(
-              d.connection?.label ?? 'Connect an API for chat and drafts',
-            ),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => open(context, AiSettings(d)),
-          ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             secondary: const Icon(Icons.dark_mode_outlined),

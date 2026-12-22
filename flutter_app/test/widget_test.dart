@@ -26,7 +26,6 @@ Future<Directory> start(
     model: model,
     api: api,
   );
-  if (api != null) d.configureAi(firebase);
   d.onboarded = true;
   await t.pumpWidget(EthioSpots(d));
   await t.pumpAndSettle();
@@ -67,43 +66,15 @@ void main() {
     await press(t, find.byTooltip('Unsave Tomoca Coffee'));
     expect(find.text('No spots saved yet'), findsOneWidget);
   });
-  testWidgets(
-    'Settings tests and disconnects a provider without storing the key',
-    (t) async {
-      var calls = 0;
-      final d = await start(
-        t,
-        api: fakeApi((payload) {
-          calls++;
-          expect(payload['contents'], isNotNull);
-          return {
-            'candidates': [
-              {
-                'content': {
-                  'parts': [
-                    {'text': '{"ok":true}'},
-                  ],
-                },
-              },
-            ],
-          };
-        }),
-      );
-      d.configureAi(null);
-      await t.pumpAndSettle();
-      await press(t, find.text('Profile'));
-      await press(t, find.text('AI settings'));
-      final key = find.byType(TextField).first;
-      expect(t.widget<TextField>(key).obscureText, isTrue);
-      await t.enterText(key, 'temporary-token');
-      await press(t, find.text('Test and connect'));
-      expect(calls, 1);
-      expect(d.connection?.provider, AiProvider.gemini);
-      await press(t, find.text('AI settings'));
-      await press(t, find.text('Disconnect'));
-      expect(d.connection, isNull);
-    },
-  );
+  testWidgets('Profile and drawer have no provider settings', (t) async {
+    await start(t);
+    await press(t, find.byTooltip('Open menu'));
+    expect(find.text('AI settings'), findsNothing);
+    await press(t, find.widgetWithText(ListTile, 'Profile'));
+    expect(find.text('Dark mode'), findsOneWidget);
+    expect(find.text('AI settings'), findsNothing);
+    expect(find.textContaining('Connect an API'), findsNothing);
+  });
   testWidgets('Explore chat floats above the tabs and stays usable on scroll', (
     t,
   ) async {
@@ -164,20 +135,18 @@ void main() {
   });
 
   testWidgets('No API calls from typing or opening Explore chat', (t) async {
-    final d = await start(
-      t,
-      width: 320,
-      api: fakeApi((_) => fail('unexpected request')),
-    );
-    d.configureAi(null);
+    await start(t, width: 320, api: fakeApi((_) => fail('unexpected request')));
     await t.enterText(find.byType(TextField), 'An outdoor walk');
     await t.pumpAndSettle();
     expect(find.text('Entoto Park'), findsOneWidget);
     await press(t, find.text('AI chat'));
-    expect(find.text('Set up AI'), findsOneWidget);
-    expect(find.text('An outdoor walk'), findsOneWidget);
-    await press(t, find.text('Set up AI'));
-    expect(find.text('Test API key'), findsOneWidget);
+    expect(find.text('Set up AI'), findsNothing);
+    expect(
+      t.widget<TextField>(find.byType(TextField)).controller!.text,
+      'An outdoor walk',
+    );
+    expect(find.byTooltip('AI settings'), findsNothing);
+    expect(find.text('Test API key'), findsNothing);
   });
   testWidgets('Explore chat links results and maintains follow-up context', (
     t,
@@ -368,7 +337,7 @@ void main() {
           'payments': ['Cash'],
         },
       ),
-    )..configureAi(firebase);
+    );
     await t.pumpWidget(EthioSpots(d));
     await t.pumpAndSettle();
     for (final action in [
@@ -771,36 +740,30 @@ void main() {
     },
   );
 
-  testWidgets(
-    'Drawer language, theme and AI settings work on a narrow screen',
-    (t) async {
-      final d = await start(t, width: 320);
-      await press(t, find.byTooltip('Open menu'));
-      await press(t, find.text('Dark mode'));
-      expect(d.dark, isTrue);
-      await press(t, find.text('Language'));
-      await press(t, find.text('አማርኛ').last);
-      expect(Directory(d.prefs).language, 1);
-      await press(t, find.byTooltip('ምናሌውን ዝጋ'));
-      expect(find.text('ኢትዮጵያን ያስሱ'), findsOneWidget);
-      await press(t, find.byTooltip('ምናሌውን ክፈት'));
-      await press(t, find.text('ቋንቋ'));
-      await press(t, find.text('Afaan Oromoo').last);
-      await press(t, find.text('Qindaa’ina AI'));
-      expect(find.byType(AiSettings), findsOneWidget);
-      await t.pageBack();
-      await t.pumpAndSettle();
-      expect(find.text('Itoophiyaa sakatta’i'), findsOneWidget);
-      await press(t, find.widgetWithText(NavigationDestination, 'Eenyummaa'));
-      expect(find.text('Afaan Oromoo'), findsOneWidget);
-      expect(t.takeException(), isNull);
-    },
-  );
+  testWidgets('Drawer language and theme work on a narrow screen', (t) async {
+    final d = await start(t, width: 320);
+    await press(t, find.byTooltip('Open menu'));
+    await press(t, find.text('Dark mode'));
+    expect(d.dark, isTrue);
+    await press(t, find.text('Language'));
+    await press(t, find.text('አማርኛ').last);
+    expect(Directory(d.prefs).language, 1);
+    await press(t, find.byTooltip('ምናሌውን ዝጋ'));
+    expect(find.text('ኢትዮጵያን ያስሱ'), findsOneWidget);
+    await press(t, find.byTooltip('ምናሌውን ክፈት'));
+    await press(t, find.text('ቋንቋ'));
+    await press(t, find.text('Afaan Oromoo').last);
+    expect(find.text('Qindaa’ina AI'), findsNothing);
+    await press(t, find.byTooltip('Baafata cufi'));
+    expect(find.text('Itoophiyaa sakatta’i'), findsOneWidget);
+    await press(t, find.widgetWithText(NavigationDestination, 'Eenyummaa'));
+    expect(find.text('Afaan Oromoo'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
   testWidgets('Explore and offline chat find services with the model loaded', (
     t,
   ) async {
     final d = await start(t, width: 360);
-    d.configureAi(null);
     expect(d.ai.search('plumber near me').single.id, 'bole-plumber');
     expect(d.ai.search('phone repair in Sebeta').single.id, 'sebeta-screen');
     await press(t, find.text('Services'));

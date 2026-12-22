@@ -222,15 +222,6 @@ class _AppDrawer extends StatelessWidget {
                     },
                   ),
                   ListTile(
-                    leading: const Icon(Icons.tune_rounded),
-                    title: Text(aiSettingsTitle(d), style: style),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () {
-                      Navigator.pop(context);
-                      open(context, AiSettings(d));
-                    },
-                  ),
-                  ListTile(
                     leading: const Icon(Icons.info_outline_rounded),
                     title: Text(
                       d.tr(

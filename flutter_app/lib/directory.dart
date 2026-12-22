@@ -586,15 +586,6 @@ class Directory extends ChangeNotifier {
   final AiApi api;
   late final assistant = DirectoryAssistant(this);
 
-  // Test credentials have a session lifetime. They never enter directory.v1.
-  AiConnection? _connection = AiConnection.buildDefault;
-  AiConnection? get connection => _connection;
-
-  void configureAi(AiConnection? value) {
-    _connection = value;
-    notifyListeners();
-  }
-
   void enableModel(Embeddings model) {
     if (_model != null) return;
     _model = model;
@@ -605,9 +596,6 @@ class Directory extends ChangeNotifier {
     : _model = model,
       api = api ?? AiApi(invokeEdge: store?.invokeAi) {
     if (online) {
-      _connection = const bool.fromEnvironment('SUPABASE_AI_ENABLED')
-          ? AiConnection(provider: AiProvider.supabase)
-          : null;
       spots = [];
       reviews = [];
       return;
@@ -878,7 +866,6 @@ class Directory extends ChangeNotifier {
       }
       return;
     }
-    _connection = AiConnection.buildDefault;
     onboarded = false;
     role = '';
     accountName = '';

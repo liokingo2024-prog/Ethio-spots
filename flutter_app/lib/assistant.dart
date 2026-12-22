@@ -29,8 +29,7 @@ class _ShopAssistantState extends State<ShopAssistant> {
   String? pending, error;
   ChatTurn? replacing;
   final activity = <ToolActivity>[];
-  bool get localSearch =>
-      !widget.owner && selected == null && d.connection == null;
+  bool get localSearch => !widget.owner && selected == null && !d.api.available;
   bool get busy => pending != null;
   bool get adding => busy && replacing == null;
 
@@ -52,20 +51,6 @@ class _ShopAssistantState extends State<ShopAssistant> {
     });
   }
 
-  Future<void> settings() async {
-    final before = d.connection;
-    await open(context, AiSettings(d));
-    if (!mounted) return;
-    setState(() {
-      if (before != d.connection) {
-        turns.clear();
-        applied.clear();
-      }
-      failed = null;
-      error = null;
-    });
-  }
-
   MapPoint? origin;
   final applied = <ChatProposal>{};
   ({String question, ChatTurn? replace})? failed;
@@ -73,11 +58,6 @@ class _ShopAssistantState extends State<ShopAssistant> {
   Future<void> ask(String text, {ChatTurn? replace}) async {
     final question = text.trim();
     if (busy || question.isEmpty) return;
-    if (d.connection == null && !localSearch) {
-      input.text = question;
-      await settings();
-      return;
-    }
     final index = replace == null ? turns.length : turns.indexOf(replace);
     if (index < 0) return;
     final history = turns.take(index).toList();
@@ -407,12 +387,12 @@ class _ShopAssistantState extends State<ShopAssistant> {
               ? 'Ask about your listing, recent reviews or activity.'
               : selected == null
               ? localSearch
-                    ? 'Search places and services in the directory. Connect AI for conversation and follow-ups.'
+                    ? 'Search places and services in the directory.'
                     : 'I can compare places and services, check prices and help narrow your choices.'
               : 'Ask about this spot’s details and reviews.',
         ),
         space,
-        if (localSearch || d.connection != null)
+        if (localSearch || d.api.available)
           Wrap(
             spacing: 8,
             runSpacing: 6,
@@ -421,7 +401,6 @@ class _ShopAssistantState extends State<ShopAssistant> {
                 ActionChip(label: Text(prompt), onPressed: () => ask(prompt)),
             ],
           ),
-        if (d.connection == null) ...[space, AiSetupPanel(settings)],
       ],
     );
   }
@@ -557,11 +536,6 @@ class _ShopAssistantState extends State<ShopAssistant> {
               onPressed: busy ? null : clear,
               icon: const Icon(Icons.add_comment_outlined),
             ),
-          IconButton(
-            tooltip: aiSettingsTitle(d),
-            onPressed: busy ? null : settings,
-            icon: const Icon(Icons.tune_rounded),
-          ),
         ],
       ),
       body: SafeArea(
@@ -686,11 +660,9 @@ class _ShopAssistantState extends State<ShopAssistant> {
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 10),
                     child: Text(
-                      d.connection == null
-                          ? localSearch
-                                ? 'Local directory search'
-                                : 'Connect a provider to chat'
-                          : '${d.connection!.provider.label} · Check important details with the shop',
+                      localSearch
+                          ? 'Local directory search'
+                          : 'Check important details with the listing owner.',
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.bodySmall,
                     ),

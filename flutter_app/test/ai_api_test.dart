@@ -3,9 +3,9 @@ import 'dart:convert';
 import 'package:ethio_spots/ai_api.dart';
 import 'package:ethio_spots/directory.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:supabase_flutter/supabase_flutter.dart' show FunctionException;
 
 import 'fake_api.dart';
 
@@ -24,129 +24,50 @@ void main() {
       requests.add(payload);
       return response;
     });
-    d = Directory(await SharedPreferences.getInstance(), api: api)
-      ..configureAi(firebase);
+    d = Directory(await SharedPreferences.getInstance(), api: api);
   });
 
-  for (final provider in AiProvider.values) {
-    test(
-      '${provider.label} sends the expected envelope and keeps credentials isolated',
-      () async {
-        const testKey = 'test-only-token';
-        final config = AiConnection(
-          provider: provider,
-          model: 'flash-123',
-          key: testKey,
-          url: 'https://example.org/function',
-        );
-        final api = AiApi(
-          invokeEdge: (body) async {
-            expect(provider, AiProvider.supabase);
-            expect(body['input'], {'task': 'explore', 'question': 'ቡና'});
-            expect(body.toString(), isNot(contains(testKey)));
-            return {'answer': 'አዲስ'};
-          },
-          createClient: () => MockClient((request) async {
-            expect(request.method, 'POST');
-            expect(request.url.toString(), isNot(contains(testKey)));
-            expect(request.body, isNot(contains(testKey)));
-            final payload = jsonDecode(utf8.decode(request.bodyBytes));
-            final input = {'task': 'explore', 'question': 'ቡና'};
-            const output = {'answer': 'አዲስ'};
-            final content = jsonEncode(output);
-            final Object result;
-            switch (provider) {
-              case AiProvider.gemini:
-                expect(
-                  request.url.toString(),
-                  'https://generativelanguage.googleapis.com/v1beta/models/flash-123:generateContent',
-                );
-                expect(request.headers['x-goog-api-key'], testKey);
-                expect(
-                  jsonDecode(payload['contents'][0]['parts'][0]['text']),
-                  input,
-                );
-                result = {
-                  'candidates': [
-                    {
-                      'content': {
-                        'parts': [
-                          {'text': content},
-                        ],
-                      },
-                    },
-                  ],
-                };
-              case AiProvider.openAI:
-                expect(
-                  request.url.toString(),
-                  'https://api.openai.com/v1/chat/completions',
-                );
-                expect(request.headers['Authorization'], 'Bearer $testKey');
-                expect(payload['model'], 'flash-123');
-                expect(jsonDecode(payload['messages'][1]['content']), input);
-                result = {
-                  'choices': [
-                    {
-                      'message': {'content': content},
-                    },
-                  ],
-                };
-              case AiProvider.supabase:
-                fail('Supabase uses its authenticated SDK transport');
-              case AiProvider.firebase:
-                expect(request.url.toString(), 'https://example.org/function');
-                expect(request.headers.toString(), isNot(contains(testKey)));
-                expect(payload, input);
-                result = output;
-            }
-            return http.Response.bytes(utf8.encode(jsonEncode(result)), 200);
-          }),
-        );
-        final reply = await api.request(config, AiTask.explore, {
-          'question': 'ቡና',
-        });
-        expect(reply['answer'], 'አዲስ');
-      },
-    );
-  }
+  test(
+    'Only instructions and task data are sent to the authenticated function',
+    () async {
+      final api = AiApi(
+        invokeEdge: (body) async {
+          expect(body.keys, unorderedEquals(['instructions', 'input']));
+          expect(body['input'], {'task': 'explore', 'question': 'ቡና'});
+          return {'answer': 'አዲስ'};
+        },
+      );
+      final reply = await api.request(AiTask.explore, {'question': 'ቡና'});
+      expect(reply['answer'], 'አዲስ');
+    },
+  );
 
   test(
-    'the connection test sends no directory data, keys never persist',
+    'Missing function falls back only for discovery and recovers without setup',
     () async {
-      response = {'ok': true};
-      await d.api.test(firebase);
-      expect(requests.single, {'task': 'test'});
-      d.configureAi(
-        AiConnection(
-          provider: AiProvider.gemini,
-          model: 'gemini',
-          key: 'sample-secret',
+      var ready = false;
+      final app = Directory(
+        d.prefs,
+        api: AiApi(
+          invokeEdge: (_) async {
+            if (!ready) throw const FunctionException(status: 503);
+            return {'answer': 'Online'};
+          },
         ),
       );
-      await d.persist();
-      expect(
-        d.prefs.getString('directory.v1'),
-        isNot(contains('sample-secret')),
-      );
-      expect(Directory(d.prefs).connection, isNull);
-      d.signOut();
-      expect(d.connection, isNull);
+      final fallback = await app.assistant.chat('phone repair in Sebeta');
+      expect(fallback.matches.single.id, 'sebeta-screen');
+      expect(fallback.answer, contains('AI is unavailable'));
       await expectLater(
-        d.assistant.chat('find coffee'),
-        throwsA(isA<AiError>()),
+        app.assistant.draft('notes', const ListingDraft()),
+        throwsA(AiError.unavailable),
       );
-      expect(requests, hasLength(1));
-      for (final url in [
-        'http://example.org',
-        'https://x:y@example.org',
-        'https://example.org/?key=secret',
-      ]) {
-        expect(
-          () => AiConnection(provider: AiProvider.firebase, url: url),
-          throwsA(isA<AiError>()),
-        );
-      }
+      await expectLater(
+        app.assistant.chat('reviews', shop: app.shops.first, owner: true),
+        throwsA(AiError.unavailable),
+      );
+      ready = true;
+      expect((await app.assistant.chat('coffee')).answer, 'Online');
     },
   );
 
@@ -264,11 +185,13 @@ void main() {
     () async {
       for (final status in [200, 401, 429, 503]) {
         final api = AiApi(
-          createClient: () =>
-              MockClient((_) async => http.Response('server-secret', status)),
+          invokeEdge: (_) async {
+            if (status == 200) return 'server-secret';
+            throw FunctionException(status: status, details: 'server-secret');
+          },
         );
         await expectLater(
-          api.test(firebase),
+          api.request(AiTask.explore, {}),
           throwsA(
             isA<AiError>().having(
               (e) => e.message,

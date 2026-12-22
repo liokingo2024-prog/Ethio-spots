@@ -15,16 +15,6 @@ class _DraftPageState extends State<DraftPage> {
   bool busy = false;
   String? error;
 
-  Future<void> settings() async {
-    final before = widget.d.connection;
-    await open(context, AiSettings(widget.d));
-    if (!mounted) return;
-    setState(() {
-      if (before != widget.d.connection) proposal = null;
-      error = null;
-    });
-  }
-
   Future<void> generate() async {
     if (busy || notes.trim().isEmpty) return;
     FocusScope.of(context).unfocus();
@@ -65,16 +55,7 @@ class _DraftPageState extends State<DraftPage> {
                 }
           ..removeWhere((key, value) => value.isEmpty);
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Draft with AI'),
-        actions: [
-          IconButton(
-            tooltip: aiSettingsTitle(widget.d),
-            onPressed: busy ? null : settings,
-            icon: const Icon(Icons.tune_rounded),
-          ),
-        ],
-      ),
+      appBar: AppBar(title: const Text('Draft with AI')),
       body: PageList([
         Text('Describe your shop', style: display(30)),
         space,
@@ -98,29 +79,25 @@ class _DraftPageState extends State<DraftPage> {
             error = null;
           }),
         ),
-        if (widget.d.connection == null)
-          AiSetupPanel(settings)
-        else ...[
-          FilledButton.tonalIcon(
-            onPressed: busy || notes.trim().isEmpty ? null : generate,
-            icon: busy
-                ? const _ThinkingDots()
-                : const Icon(Icons.auto_awesome_rounded),
-            label: Text(
-              busy
-                  ? 'Drafting…'
-                  : draft == null
-                  ? 'Generate draft'
-                  : 'Generate again',
-            ),
+        FilledButton.tonalIcon(
+          onPressed: busy || notes.trim().isEmpty ? null : generate,
+          icon: busy
+              ? const _ThinkingDots()
+              : const Icon(Icons.auto_awesome_rounded),
+          label: Text(
+            busy
+                ? 'Drafting…'
+                : draft == null
+                ? 'Generate draft'
+                : 'Generate again',
           ),
-          const SizedBox(height: 8),
-          Text(
-            'Your notes and form details will be sent to ${widget.d.connection!.provider.label}.',
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        ],
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Your notes and form details will be shared with the AI service.',
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
         if (error != null) ...[
           space,
           Text(

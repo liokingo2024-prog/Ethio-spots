@@ -32,8 +32,6 @@ class DirectoryAssistant {
   DirectoryAssistant(this.d);
   final Directory d;
 
-  AiConnection get _connection => d.connection ?? (throw AiError.missing);
-
   Map<String, Object> _review(
     int i,
     Review r,
@@ -103,7 +101,7 @@ class DirectoryAssistant {
         ? AiTask.shop
         : AiTask.explore;
     // Only public discovery has a local fallback. Owner actions require an API.
-    if (task == AiTask.explore && d.connection == null && d.onboarded) {
+    ChatTurn localMatches() {
       final matches = d.ai.search(question).take(5).toList();
       final nearby = RegExp(
         r'near me|nearby',
@@ -128,7 +126,8 @@ class DirectoryAssistant {
             );
       return ChatTurn(question, answer, matches);
     }
-    final connection = _connection;
+
+    if (task == AiTask.explore && !d.api.available) return localMatches();
     final now = addisTime();
     final recent = history.reversed.take(6).toList().reversed;
     final List<Spot> shops;
@@ -161,14 +160,27 @@ class DirectoryAssistant {
       now,
       onActivity,
     );
-    final result = await d.api.request(connection, task, {
-      if (task == AiTask.explore) 'hasStartingPoint': origin != null,
-      'language': languages[d.language],
-      'addisTime': '${now.toIso8601String().split('.').first}+03:00',
-      'question': question,
-      'history': [for (final turn in recent) turn.toJson()],
-      'shops': [for (final s in shops) _listing(s, now, task)],
-    }, tools: tools);
+    final Map<String, dynamic> result;
+    try {
+      result = await d.api.request(task, {
+        if (task == AiTask.explore) 'hasStartingPoint': origin != null,
+        'language': languages[d.language],
+        'addisTime': '${now.toIso8601String().split('.').first}+03:00',
+        'question': question,
+        'history': [for (final turn in recent) turn.toJson()],
+        'shops': [for (final s in shops) _listing(s, now, task)],
+      }, tools: tools);
+    } on AiError catch (error) {
+      if (task == AiTask.explore && error == AiError.unavailable) {
+        final local = localMatches();
+        return ChatTurn(
+          question,
+          'AI is unavailable. Showing directory results. ${local.answer}',
+          local.matches,
+        );
+      }
+      rethrow;
+    }
     final answer = result['answer'];
     final ids = result['shopIds'] ?? const [];
     if (answer is! String || answer.trim().isEmpty || ids is! List) {
@@ -198,7 +210,7 @@ class DirectoryAssistant {
   }
 
   Future<ListingDraft> draft(String notes, ListingDraft existing) async {
-    final response = await d.api.request(_connection, AiTask.draft, {
+    final response = await d.api.request(AiTask.draft, {
       'notes': notes,
       'language': languages[d.language],
       'existing': {

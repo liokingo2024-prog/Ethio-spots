@@ -32,7 +32,7 @@ Future<Directory> mount(
   final d = Directory(
     await SharedPreferences.getInstance(),
     api: fakeApi(reply),
-  )..configureAi(firebase);
+  );
   await t.pumpWidget(MaterialApp(home: ShopAssistant(d, owner: owner)));
   await t.pumpAndSettle();
   return d;

@@ -1,4 +1,5 @@
-// No service role. Both Auth and the quota RPC receive the caller's own JWT.
+// Auth and quota use the caller's session. Only the fixed config RPC
+// receives the backend credential. Never forward that credential to a model.
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
@@ -7,6 +8,13 @@ const cors = {
 };
 const json = (data: unknown, status = 200) =>
   Response.json(data, { status, headers: cors });
+
+function validBase(base: string): boolean {
+  if (!URL.canParse(base) || /[\s\\?#]/.test(base)) return false;
+  const url = new URL(base);
+  return url.protocol === "https:" && !url.username && !url.password &&
+    !/\/(chat\/completions|models)\/*$/.test(url.pathname);
+}
 
 export async function handle(
   req: Request,
@@ -20,11 +28,7 @@ export async function handle(
     return json({ error: "Sign in required" }, 401);
   }
   const project = env("SUPABASE_URL"), apikey = env("SUPABASE_ANON_KEY");
-  const key = env("ETHIO_AI_KEY"), model = env("ETHIO_AI_MODEL");
-  const base = env("ETHIO_AI_BASE_URL") ?? "https://api.openai.com/v1";
-  if (!project || !apikey || !key || !model || !base.startsWith("https://")) {
-    return json({ error: "AI not configured" }, 503);
-  }
+  if (!project || !apikey) return json({ error: "AI unavailable" }, 503);
   try {
     const headers = {
       authorization,
@@ -35,7 +39,8 @@ export async function handle(
       headers,
       redirect: "error",
     });
-    if (!user.ok || (await user.json()).is_anonymous) {
+    const account = user.ok ? await user.json() : null;
+    if (!account?.id || account.is_anonymous) {
       return json({ error: "Sign in required" }, 401);
     }
 
@@ -51,10 +56,31 @@ export async function handle(
     }
     if (
       typeof body?.instructions !== "string" ||
-      !["explore", "shop", "owner", "draft", "test"].includes(body.input?.task)
+      !["explore", "shop", "owner", "draft"].includes(body.input?.task)
     ) {
       return json({ error: "Invalid request" }, 400);
     }
+    const backend = env("SUPABASE_SERVICE_ROLE_KEY");
+    if (!backend) return json({ error: "AI unavailable" }, 503);
+    const settings = await send(project + "/rest/v1/rpc/ethio_ai_config", {
+      method: "POST",
+      headers: {
+        apikey: backend,
+        authorization: "Bearer " + backend,
+        "Content-Type": "application/json",
+      },
+      body: "{}",
+      redirect: "error",
+      signal: AbortSignal.timeout(8000),
+    });
+    const config = settings.ok ? await settings.json() : null;
+    const { base_url: base, api_key: key, model } = config ?? {};
+    if (
+      typeof key !== "string" || !/^[!-~]+$/.test(key) ||
+      typeof model !== "string" || !model.trim() ||
+      typeof base !== "string" || !validBase(base)
+    ) return json({ error: "AI unavailable" }, 503);
+
     const quota = await send(project + "/rest/v1/rpc/ethio_claim_ai_call", {
       method: "POST",
       headers,
@@ -106,4 +132,6 @@ export async function handle(
   }
 }
 
-if (import.meta.main) Deno.serve((req) => handle(req));
+if (import.meta.main || "EdgeRuntime" in globalThis) {
+  Deno.serve((req) => handle(req));
+}

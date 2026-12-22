@@ -3,8 +3,6 @@ import 'dart:convert';
 import 'package:ethio_spots/ai_api.dart';
 import 'package:ethio_spots/directory.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_api.dart';
@@ -29,7 +27,7 @@ void main() {
           'shopIds': ['distant', 'souvenirs', 'lalibela'],
         };
       }),
-    )..configureAi(firebase);
+    );
   });
 
   test(
@@ -182,97 +180,43 @@ void main() {
     expect((await run()).proposal, isNull);
   });
 
-  for (final provider in [AiProvider.gemini, AiProvider.openAI]) {
-    test(
-      '${provider.label} returns native call results to the same conversation',
-      () async {
-        var round = 0;
-        final gemini = provider == AiProvider.gemini;
-        const text = '{"answer":"It is in Bole.","shopIds":["lalibela"]}';
-        final api = AiApi(
-          createClient: () => MockClient((request) async {
-            final body = jsonDecode(utf8.decode(request.bodyBytes));
-            expect(jsonEncode(body['tools']), contains('get_shop_details'));
-            final first = round++ == 0;
-            if (!first) {
-              if (gemini) {
-                expect(
-                  body['contents'][1]['parts'][0]['thoughtSignature'],
-                  'keep-this',
-                );
-                expect(
-                  body['contents']
-                      .last['parts']
-                      .single['functionResponse']['response']['area'],
-                  'Bole',
-                );
-              } else {
-                expect(body['messages'].last['tool_call_id'], 'tool_1');
-                expect(
-                  jsonDecode(body['messages'].last['content'])['area'],
-                  'Bole',
-                );
-              }
-            }
-            final reply = gemini
-                ? {
-                    'candidates': [
-                      {
-                        'content': {
-                          'role': 'model',
-                          'parts': [
-                            first
-                                ? {
-                                    'functionCall': {
-                                      'name': 'get_shop_details',
-                                      'args': {'shopId': 'lalibela'},
-                                    },
-                                    'thoughtSignature': 'keep-this',
-                                  }
-                                : {'text': text},
-                          ],
-                        },
-                      },
-                    ],
-                  }
-                : {
-                    'choices': [
-                      {
-                        'message': first
-                            ? {
-                                'role': 'assistant',
-                                'tool_calls': [
-                                  {
-                                    'id': 'tool_1',
-                                    'type': 'function',
-                                    'function': {
-                                      'name': 'get_shop_details',
-                                      'arguments': '{"shopId":"lalibela"}',
-                                    },
-                                  },
-                                ],
-                              }
-                            : {'role': 'assistant', 'content': text},
-                      },
-                    ],
-                  };
-            return http.Response.bytes(utf8.encode(jsonEncode(reply)), 200);
-          }),
-        );
-        final directory = Directory(d.prefs, api: api)
-          ..configureAi(
-            AiConnection(
-              provider: provider,
-              model: provider.defaultModel,
-              key: 'test-key',
-            ),
+  test(
+    'Supabase receives scoped tool definitions and cumulative results',
+    () async {
+      var round = 0;
+      final api = AiApi(
+        invokeEdge: (request) async {
+          final input = request['input'] as Payload;
+          expect(input['task'], 'explore');
+          expect(
+            (request['tools'] as List).map((t) => t['name']),
+            contains('get_shop_details'),
           );
-        final turn = await directory.assistant.chat('Where is Lalibela Cafe?');
-        expect(turn.matches.single.id, 'lalibela');
-        expect(round, 2);
-      },
-    );
-  }
+          expect(
+            (request['tools'] as List).map((t) => t['name']),
+            isNot(contains('update_shop')),
+          );
+          final results = request['toolResults'] as List? ?? [];
+          expect(results, hasLength(round));
+          if (round++ < 2) {
+            return {
+              'toolCalls': [
+                call('get_shop_details', {'shopId': 'tomoca'}),
+              ],
+            };
+          }
+          expect(results.first['result']['name'], 'Tomoca Coffee');
+          return {
+            'answer': 'Try Tomoca',
+            'shopIds': ['tomoca'],
+          };
+        },
+      );
+      final turn = await Directory(d.prefs, api: api).assistant.chat('Coffee?');
+      expect(turn.matches.single.id, 'tomoca');
+      expect(round, 3);
+    },
+  );
   test('recursive tool requests stop after three batches', () async {
     int count = 0;
     final directory = Directory(
@@ -285,63 +229,11 @@ void main() {
           ],
         };
       }),
-    )..configureAi(firebase);
+    );
     await expectLater(
       directory.assistant.chat('repeat'),
       throwsA(isA<AiError>()),
     );
     expect(count, 4);
-  });
-
-  test('compatible gateway can fall back to JSON tool calls', () async {
-    var attempts = 0;
-    final api = AiApi(
-      createClient: () => MockClient((request) async {
-        final body = jsonDecode(utf8.decode(request.bodyBytes));
-        attempts++;
-        if (attempts == 1) {
-          expect(body['tools'], isNotEmpty);
-          return http.Response('tools unsupported', 400);
-        }
-        expect(body.containsKey('tools'), isFalse);
-        expect(body['messages'].first['content'], contains('get_shop_details'));
-        if (attempts == 3) {
-          final results = jsonDecode(
-            body['messages'].last['content'],
-          )['toolResults'];
-          expect(results.single['result']['name'], 'Tomoca Coffee');
-        }
-        final result = attempts == 2
-            ? {
-                'toolCalls': [
-                  call('get_shop_details', {'shopId': 'tomoca'}),
-                ],
-              }
-            : {
-                'answer': 'Tomoca Coffee is in Piazza.',
-                'shopIds': ['tomoca'],
-              };
-        return http.Response(
-          jsonEncode({
-            'choices': [
-              {
-                'message': {'content': jsonEncode(result)},
-              },
-            ],
-          }),
-          200,
-        );
-      }),
-    );
-    final directory = Directory(d.prefs, api: api)
-      ..configureAi(
-        OpenAiServer(
-          'https://example.org/api/v1',
-          'token',
-        ).selectModel('model'),
-      );
-    final turn = await directory.assistant.chat('Where is Tomoca Coffee?');
-    expect(attempts, 3);
-    expect(turn.matches.single.id, 'tomoca');
   });
 }

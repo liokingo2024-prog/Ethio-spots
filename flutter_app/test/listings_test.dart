@@ -111,7 +111,7 @@ void main() {
           'shopIds': ['bole-plumber'],
         };
       });
-      final directory = Directory(d.prefs, api: api)..configureAi(firebase);
+      final directory = Directory(d.prefs, api: api);
       final turn = await directory.assistant.chat('plumber near me');
       expect(turn.matches.single.mobileOnly, isTrue);
       expect(turn.directions, isEmpty);
