@@ -38,8 +38,9 @@ jobs:
           SUPABASE_AI_ENABLED: ${{ vars.SUPABASE_AI_ENABLED }}
           PAGES_BASE_PATH: ${{ steps.pages.outputs.base_path }}
         run: |
-          if [[ "$SUPABASE_URL" != https://* || "$SUPABASE_PUBLISHABLE_KEY" != sb_publishable_* ]]; then
-            echo "::error::Set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in repository variables before deploying."
+          if [[ -n "$SUPABASE_URL" || -n "$SUPABASE_PUBLISHABLE_KEY" ]] &&
+             [[ "$SUPABASE_URL" != https://* || "$SUPABASE_PUBLISHABLE_KEY" != sb_publishable_* ]]; then
+            echo "::error::Provide both Supabase overrides or leave both unset to use the Ethio-spots project."
             exit 1
           fi
           flutter pub get --enforce-lockfile

@@ -7,14 +7,14 @@ A Flutter guide to places and service providers in Ethiopia. The Flutter project
 The web app uses Supabase Auth, Postgres and the Data API. Start with an empty project or inspect existing objects before applying the two migrations in [supabase/migrations](../supabase/migrations). Run these commands from the repository root with an authenticated Supabase CLI.
 
 ```sh
-supabase link --project-ref "$PROJECT_REF"
+supabase link --project-ref txwjghrwbxeruhimkxcg
 supabase db push --dry-run
 supabase db push
 ```
 
 Enable Email in Authentication. Set the site URL to the deployed Pages URL, including the repository subpath and trailing slash. Allow that exact URL, its `?recovery=1` variant and the development equivalents `http://localhost:3999/` and `http://localhost:3999/?recovery=1`. Email confirmations and password reset links use PKCE. Open them in the browser that started the request. For Google sign-in, configure Google's provider in Supabase and set `SUPABASE_GOOGLE_ENABLED=true`.
 
-For GitHub Pages set repository Actions variables `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` using the project's HTTPS URL and `sb_publishable_…` key. The optional variables `SUPABASE_GOOGLE_ENABLED` and `SUPABASE_AI_ENABLED` default to false. The deployment workflow stops before publishing if the public configuration is missing. All Flutter build variables are public. Keep database passwords, access tokens, service-role keys and AI keys out of the web build and repository.
+Flutter and GitHub Pages use the public client settings for project `txwjghrwbxeruhimkxcg` in [supabase_auth.dart](lib/supabase_auth.dart) by default. To target another project, set both `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` as repository Actions variables or pass both as Flutter `--dart-define` options. The optional variables `SUPABASE_GOOGLE_ENABLED` and `SUPABASE_AI_ENABLED` default to false. The deployment workflow stops before publishing if only one override is supplied. All Flutter build variables are public. Keep database passwords, access tokens, service-role keys and AI keys out of the web build and repository.
 
 ### Data and permissions
 
@@ -41,14 +41,12 @@ Use Flutter 3.35.7 with Dart 3.9.2. From this directory, run
 flutter pub get --enforce-lockfile
 flutter analyze
 flutter test
-flutter run -d chrome --web-port 3999 \
-  --dart-define=SUPABASE_URL="$SUPABASE_URL" \
-  --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
+flutter run -d chrome --web-port 3999
 ```
 
 For Android, use JDK 17 or 21, SDK Platform 36, and NDK 27.0.12077973. Accept the required licenses with Android SDK Manager, connect a device or emulator and run `flutter run -d <device-id>`. Use `flutter build apk --debug` for a development APK. Configure your own release signing before distribution.
 
-Build a static web version with `flutter build web` and the same two public defines. Serve the contents of `build/web` from an HTTP server, such as `python3 -m http.server 3999 --directory build/web`.
+Build a static web version with `flutter build web`. Serve the contents of `build/web` from an HTTP server, such as `python3 -m http.server 3999 --directory build/web`.
 
 ## Try it
 

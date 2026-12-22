@@ -1,7 +1,15 @@
 part of 'main.dart';
 
-const _projectUrl = String.fromEnvironment('SUPABASE_URL');
-const _publicKey = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
+// Public client configuration. Use both overrides together for another project.
+const _urlOverride = String.fromEnvironment('SUPABASE_URL');
+const _keyOverride = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
+const _useDefaultProject = _urlOverride == '' && _keyOverride == '';
+const _projectUrl = _useDefaultProject
+    ? 'https://txwjghrwbxeruhimkxcg.supabase.co'
+    : _urlOverride;
+const _publicKey = _useDefaultProject
+    ? 'sb_publishable_GwNvX0MixfaIML1TBEQdSQ_ePiPDz7G'
+    : _keyOverride;
 const _demo = bool.fromEnvironment('DEMO_MODE');
 const _google = bool.fromEnvironment('SUPABASE_GOOGLE_ENABLED');
 
@@ -13,7 +21,7 @@ String? _redirect({bool recovery = false}) {
 }
 
 Future<void> _bootstrap(SharedPreferences prefs) async {
-  if (_demo && _projectUrl.isEmpty && _publicKey.isEmpty) {
+  if (_demo && _useDefaultProject) {
     final directory = Directory(prefs);
     runApp(EthioSpots(directory));
     await _loadSearch(directory);
