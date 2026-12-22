@@ -333,6 +333,36 @@ Deno.test("JSON wrapped in surrounding prose is extracted", async () => {
   }
 });
 
+Deno.test("prose promise is retried once for tools or final JSON", async () => {
+  let calls = 0;
+  const { send, claims } = gateway([config], (_, opts) => {
+    calls++;
+    const payload = JSON.parse(String(opts.body));
+    if (calls === 1) {
+      return Response.json({
+        choices: [{ message: { content: "I'll check that for you." } }],
+      });
+    }
+    if (!payload.messages[0].content.includes("plain text, not JSON")) {
+      throw new Error("missing retry instruction");
+    }
+    return Response.json({
+      choices: [{
+        message: {
+          content:
+            '{"toolCalls":[{"name":"search_shops","arguments":{"query":"repair"}}]}',
+        },
+      }],
+    });
+  });
+  const res = await handle(request(), (k) => env[k], send);
+  const body = await res.json();
+  if (
+    res.status !== 200 || body.toolCalls?.[0]?.name !== "search_shops" ||
+    calls !== 2 || claims() !== 1
+  ) throw new Error("prose retry failed");
+});
+
 Deno.test("stop after three attempts, on refusals, or on invalid responses", async () => {
   for (const status of [200, 400, 403, 503]) {
     const { send, claims } = gateway(

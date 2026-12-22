@@ -96,7 +96,7 @@ async function readReply(
   provider: Route["provider"],
   response: Response,
   allowProseAnswer: boolean,
-) {
+): Promise<{ data: unknown; prose: boolean }> {
   const data = await response.json();
   let text: string;
   switch (provider) {
@@ -125,12 +125,12 @@ async function readReply(
     try {
       const parsed = JSON.parse(candidate);
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-        return parsed;
+        return { data: parsed, prose: false };
       }
     } catch { /* try the next shape */ }
   }
   if (allowProseAnswer && cleaned) {
-    return { answer: cleaned.slice(0, 4000) };
+    return { data: { answer: cleaned.slice(0, 4000) }, prose: true };
   }
   throw new Error("Invalid model response");
 }
@@ -252,13 +252,44 @@ export async function handle(
         });
         if (response.ok) {
           try {
-            return json(
-              await readReply(
-                route.provider,
-                response,
-                body.input.task !== "draft",
-              ),
+            const reply = await readReply(
+              route.provider,
+              response,
+              body.input.task !== "draft",
             );
+            if (reply.prose && body.tools && deadline - Date.now() > 3000) {
+              const retry = providerRequest(
+                route,
+                instructions +
+                  "\nIMPORTANT: Your previous reply was plain text, not JSON. Never reply with a promise to check or search later. Either return toolCalls now or return the final JSON object now.",
+                input,
+              );
+              try {
+                const second = await send(retry.url, {
+                  method: "POST",
+                  redirect: "error",
+                  signal: AbortSignal.timeout(
+                    Math.min(15000, deadline - Date.now() - 500),
+                  ),
+                  headers: {
+                    "Content-Type": "application/json",
+                    ...retry.headers,
+                  },
+                  body: JSON.stringify(retry.payload),
+                });
+                if (second.ok) {
+                  const parsed = await readReply(
+                    route.provider,
+                    second,
+                    true,
+                  );
+                  if (!parsed.prose) return json(parsed.data);
+                } else {
+                  await second.body?.cancel();
+                }
+              } catch { /* keep the plain-text answer */ }
+            }
+            return json(reply.data);
           } catch (error) {
             console.error(
               "ethio-ai invalid model reply",
