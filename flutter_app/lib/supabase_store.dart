@@ -181,6 +181,7 @@ class SupabaseStore {
     d.dark = profile?['dark'] ?? false;
     d.language = profile?['language'] ?? 0;
     d.onboarded = profile != null;
+    d.loadChats();
   }
 
   Future<void> saveProfile(Directory d) async {

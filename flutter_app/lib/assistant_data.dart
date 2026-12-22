@@ -1,7 +1,7 @@
 part of 'directory.dart';
 
 class ChatTurn {
-  const ChatTurn(
+  ChatTurn(
     this.question,
     this.answer,
     this.matches, {
@@ -10,6 +10,7 @@ class ChatTurn {
     this.needsPin = false,
     this.distances = const {},
     this.activity = const [],
+    this.applied = false,
   });
   final List<ToolActivity> activity;
   final ChatProposal? proposal;
@@ -18,12 +19,174 @@ class ChatTurn {
   final Map<String, double> distances;
   final String question, answer;
   final List<Spot> matches;
+  bool applied;
 
   Map<String, Object> toJson() => {
     'question': question,
     'answer': answer,
     'shopIds': [for (final s in matches) s.id],
   };
+
+  Map<String, Object?> toStorageJson() => {
+    'question': question,
+    'answer': answer,
+    'matches': [for (final s in matches) s.id],
+    if (distances.isNotEmpty) 'distances': distances,
+    if (directions.isNotEmpty)
+      'directions': {
+        for (final entry in directions.entries) entry.key.id: entry.value?.id,
+      },
+    if (needsPin) 'needsPin': true,
+    if (activity.isNotEmpty)
+      'activity': [for (final step in activity) step.toJson()],
+    if (applied) 'applied': true,
+    if (proposal case final p?) 'proposal': _proposalJson(p),
+  };
+
+  static ChatTurn? fromStorage(Map<String, dynamic> json, Directory d) {
+    final question = json['question'];
+    final answer = json['answer'];
+    if (question is! String || answer is! String) return null;
+    Spot? spot(Object? id) =>
+        id is String ? d.spots.where((s) => s.id == id).firstOrNull : null;
+
+    final matches = <Spot>[];
+    final savedMatches = json['matches'];
+    if (savedMatches is List) {
+      for (final id in savedMatches) {
+        final s = spot(id);
+        if (s != null && !matches.contains(s)) matches.add(s);
+      }
+    }
+
+    final distances = <String, double>{};
+    final savedDistances = json['distances'];
+    if (savedDistances is Map) {
+      for (final entry in savedDistances.entries) {
+        final value = entry.value;
+        if (entry.key is String && value is num && value.isFinite) {
+          distances[entry.key as String] = value.toDouble();
+        }
+      }
+    }
+
+    final directions = <Spot, Spot?>{};
+    final savedDirections = json['directions'];
+    if (savedDirections is Map) {
+      for (final entry in savedDirections.entries) {
+        final destination = spot(entry.key);
+        if (destination == null) continue;
+        if (entry.value == null) {
+          directions[destination] = null;
+        } else {
+          final from = spot(entry.value);
+          if (from != null) directions[destination] = from;
+        }
+      }
+    }
+
+    final activity = <ToolActivity>[];
+    final savedActivity = json['activity'];
+    if (savedActivity is List) {
+      for (final step in savedActivity) {
+        if (step case {'name': String name}) {
+          activity.add(
+            ToolActivity._(
+              name,
+              step['count'] is int ? step['count'] as int : null,
+              step['failed'] == true,
+              step['needsPin'] == true,
+            ),
+          );
+        }
+      }
+    }
+
+    return ChatTurn(
+      question,
+      answer,
+      matches,
+      proposal: _restoreProposal(json['proposal'], d),
+      directions: Map.unmodifiable(directions),
+      needsPin: json['needsPin'] == true,
+      distances: Map.unmodifiable(distances),
+      activity: List.unmodifiable(activity),
+      applied: json['applied'] == true,
+    );
+  }
+}
+
+Map<String, Object?> _proposalJson(ChatProposal proposal) =>
+    switch (proposal) {
+      ShopProposal(:final original, :final fields) => {
+        'type': 'shop',
+        if (original != null) 'original': original.id,
+        'fields': fields.toStorageJson(),
+      },
+      ReplyProposal(:final shop, :final review, :final text, :final previous) => {
+        'type': 'reply',
+        'shop': shop.id,
+        'review': review.id.isNotEmpty
+            ? review.id
+            : <String, Object>{
+                'author': review.author,
+                'note': review.note,
+                'rating': review.rating,
+                'at': review.at,
+              },
+        'text': text,
+        'previous': previous,
+      },
+    };
+
+ChatProposal? _restoreProposal(Object? saved, Directory d) {
+  if (saved is! Map) return null;
+  final type = saved['type'];
+  if (type == 'shop') {
+    final rawFields = saved['fields'];
+    if (rawFields is! Map) return null;
+    final originalId = saved['original'];
+    Spot? original;
+    if (originalId != null) {
+      original = d.spots
+          .where((s) => s.id == originalId && s.owned)
+          .firstOrNull;
+      if (original == null) return null;
+    }
+    return ShopProposal(
+      original,
+      ListingDraft.fromStorage(Map<String, dynamic>.from(rawFields)),
+    );
+  }
+  if (type == 'reply') {
+    final shop = d.spots
+        .where((s) => s.id == saved['shop'] && s.owned)
+        .firstOrNull;
+    if (shop == null) return null;
+    final savedReview = saved['review'];
+    Review? review;
+    if (savedReview is String) {
+      review = d.forSpot(shop).where((r) => r.id == savedReview).firstOrNull;
+    } else if (savedReview is Map) {
+      review = d
+          .forSpot(shop)
+          .where(
+            (r) =>
+                r.id.isEmpty &&
+                r.author == savedReview['author'] &&
+                r.note == savedReview['note'] &&
+                r.rating == savedReview['rating'] &&
+                r.at == savedReview['at'],
+          )
+          .firstOrNull;
+    }
+    final text = saved['text'];
+    final previous = saved['previous'];
+    if (review == null || text is! String || previous is! String) return null;
+    final reply = ReplyProposal(shop, review, text, previous: previous);
+    return reply.isCurrent(d) ? reply : null;
+  }
+  return null;
 }
 
 /// Builds a fresh, read-only view for each request. Never serialize Directory,

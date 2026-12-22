@@ -9,7 +9,8 @@ class ShopProposal extends ChatProposal {
 }
 
 class ReplyProposal extends ChatProposal {
-  ReplyProposal(this.shop, this.review, this.text) : previous = review.reply;
+  ReplyProposal(this.shop, this.review, this.text, {String? previous})
+    : previous = previous ?? review.reply;
   final Spot shop;
   final Review review;
   final String text, previous;
@@ -63,6 +64,13 @@ class ToolActivity {
   final bool failed, needsPin;
 
   const ToolActivity._(this.name, this.count, this.failed, this.needsPin);
+
+  Map<String, Object> toJson() => {
+    'name': name,
+    if (count != null) 'count': count!,
+    if (failed) 'failed': true,
+    if (needsPin) 'needsPin': true,
+  };
 }
 
 /// A fresh capability set per question. The model can propose changes but

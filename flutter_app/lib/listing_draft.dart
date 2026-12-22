@@ -14,8 +14,35 @@ class ListingDraft {
     this.payments,
   });
 
-  ListingDraft withSuggestions(
-    Map<String, dynamic> result,
+  Map<String, Object> toStorageJson() => {
+    if (name.isNotEmpty) 'name': name,
+    if (area.isNotEmpty) 'area': area,
+    if (description.isNotEmpty) 'description': description,
+    if (phone.isNotEmpty) 'phone': phone,
+    if (category.isNotEmpty) 'category': category,
+    if (payments != null) 'payments': payments!,
+  };
+
+  static ListingDraft fromStorage(Map<String, dynamic> json) {
+    String text(String key) {
+      final value = json[key];
+      return value is String ? value : '';
+    }
+
+    final payments = json['payments'];
+    return ListingDraft(
+      name: text('name'),
+      area: text('area'),
+      description: text('description'),
+      phone: text('phone'),
+      category: text('category'),
+      payments: payments is List
+          ? payments.whereType<String>().toList()
+          : null,
+    );
+  }
+
+  ListingDraft withSuggestions(    Map<String, dynamic> result,
     String notes, {
     bool allowPartial = false,
   }) {

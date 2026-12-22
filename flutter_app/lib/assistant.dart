@@ -21,7 +21,7 @@ class ShopAssistant extends StatefulWidget {
 class _ShopAssistantState extends State<ShopAssistant> {
   late final input = TextEditingController(text: widget.initial);
   final scroll = ScrollController();
-  final turns = <ChatTurn>[];
+  late ChatConversation chat;
   Directory get d => widget.d;
   late Spot? selected = widget.owner
       ? (d.shops.contains(widget.spot) ? widget.spot : d.shops.firstOrNull)
@@ -32,6 +32,17 @@ class _ShopAssistantState extends State<ShopAssistant> {
   bool get localSearch => !widget.owner && selected == null && !d.api.available;
   bool get busy => pending != null;
   bool get adding => busy && replacing == null;
+  String get scope =>
+      widget.owner ? 'owner' : widget.spot == null ? 'explore' : 'shop';
+  String? get scopeShopId => widget.owner ? selected?.id : widget.spot?.id;
+  List<ChatTurn> get turns => chat.turns;
+
+  @override
+  void initState() {
+    super.initState();
+    chat =
+        d.latestChat(scope, scopeShopId) ?? d.newChat(scope, scopeShopId);
+  }
 
   @override
   void dispose() {
@@ -42,17 +53,15 @@ class _ShopAssistantState extends State<ShopAssistant> {
 
   void clear() {
     setState(() {
-      turns.clear();
+      chat = d.newChat(scope, scopeShopId);
       origin = null;
       failed = null;
-      applied.clear();
       input.clear();
       error = null;
     });
   }
 
   MapPoint? origin;
-  final applied = <ChatProposal>{};
   ({String question, ChatTurn? replace})? failed;
 
   Future<void> ask(String text, {ChatTurn? replace}) async {
@@ -81,16 +90,13 @@ class _ShopAssistantState extends State<ShopAssistant> {
           if (mounted) setState(() => activity.add(step));
         },
       );
-      if (mounted) {
-        setState(() {
-          if (replace == null) {
-            turns.add(turn);
-          } else {
-            applied.remove(replace.proposal);
-            turns[index] = turn;
-          }
-        });
+      if (replace == null) {
+        turns.add(turn);
+      } else {
+        turns[index] = turn;
       }
+      if (mounted) setState(() {});
+      await d.saveChat(chat);
     } on AiError catch (e) {
       if (!mounted) return;
       setState(() {
@@ -146,9 +152,38 @@ class _ShopAssistantState extends State<ShopAssistant> {
     if (!mounted || confirmed != true) return;
     setState(() {
       turns.remove(turn);
-      applied.remove(turn.proposal);
       error = null;
       failed = null;
+    });
+    await d.saveChat(chat);
+  }
+
+  Future<void> openHistory() async {
+    final picked = await showModalBottomSheet<ChatConversation>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (_) => _ChatHistorySheet(
+        d: d,
+        scope: scope,
+        shopId: scopeShopId,
+        activeId: chat.id,
+        onDeleteActive: () {
+          setState(() {
+            chat = d.newChat(scope, scopeShopId);
+            origin = null;
+            failed = null;
+            error = null;
+          });
+        },
+      ),
+    );
+    if (!mounted || picked == null || picked.id == chat.id) return;
+    setState(() {
+      chat = picked;
+      origin = null;
+      failed = null;
+      error = null;
     });
   }
 
@@ -200,8 +235,9 @@ class _ShopAssistantState extends State<ShopAssistant> {
     if (mounted && value != null) await ask(value, replace: turn);
   }
 
-  Future<void> review(ChatProposal action) async {
-    if (!widget.owner || applied.contains(action)) return;
+  Future<void> review(ChatTurn turn) async {
+    final action = turn.proposal;
+    if (!widget.owner || action == null || turn.applied) return;
     switch (action) {
       case ShopProposal():
         final original = action.original;
@@ -217,7 +253,9 @@ class _ShopAssistantState extends State<ShopAssistant> {
         if (!mounted || saved == null) return;
         if (original == null) {
           selected = saved;
-          clear();
+          turn.applied = true;
+          await d.saveChat(chat);
+          if (mounted) clear();
           return;
         }
         selected = saved;
@@ -241,16 +279,18 @@ class _ShopAssistantState extends State<ShopAssistant> {
         }
         if (!await d.reply(action.review, reply) || !mounted) return;
     }
-    setState(() => applied.add(action));
+    setState(() => turn.applied = true);
+    await d.saveChat(chat);
   }
 
-  Widget proposalButton(ChatProposal action) {
+  Widget proposalButton(ChatTurn turn) {
+    final action = turn.proposal!;
     final isReply = action is ReplyProposal;
-    if (applied.contains(action)) {
+    if (turn.applied) {
       return Text(isReply ? 'Reply posted' : 'Listing saved', style: strong);
     }
     return FilledButton.tonalIcon(
-      onPressed: busy ? null : () => review(action),
+      onPressed: busy ? null : () => review(turn),
       icon: Icon(isReply ? Icons.reply : Icons.storefront_outlined),
       label: Text(switch (action) {
         ReplyProposal() => 'Review reply',
@@ -422,6 +462,7 @@ class _ShopAssistantState extends State<ShopAssistant> {
             child: Text(question, style: TextStyle(color: scheme.onPrimary)),
           ),
         ),
+        if (turn != null) turnActions(turn),
         space,
         if (turn == null)
           _ThinkingPanel(activity)
@@ -484,11 +525,10 @@ class _ShopAssistantState extends State<ShopAssistant> {
                     icon: const Icon(Icons.pin_drop_outlined),
                     label: const Text('Choose pin and retry'),
                   ),
-                if (turn.proposal case final proposal?) ...[
+                if (turn.proposal != null) ...[
                   space,
-                  proposalButton(proposal),
+                  proposalButton(turn),
                 ],
-                turnActions(turn),
               ],
             ),
           ),
@@ -530,6 +570,11 @@ class _ShopAssistantState extends State<ShopAssistant> {
                 origin == null ? Icons.pin_drop_outlined : Icons.pin_drop,
               ),
             ),
+          IconButton(
+            tooltip: 'Chat history',
+            onPressed: busy ? null : openHistory,
+            icon: const Icon(Icons.history_rounded),
+          ),
           if (turns.isNotEmpty)
             IconButton(
               tooltip: 'New chat',
@@ -671,6 +716,104 @@ class _ShopAssistantState extends State<ShopAssistant> {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+String chatTimeLabel(int milliseconds) {
+  final time = DateTime.fromMillisecondsSinceEpoch(milliseconds);
+  final now = DateTime.now();
+  String two(int value) => value.toString().padLeft(2, '0');
+  final clock = '${two(time.hour)}:${two(time.minute)}';
+  if (time.year == now.year &&
+      time.month == now.month &&
+      time.day == now.day) {
+    return 'Today $clock';
+  }
+  return '${time.year}-${two(time.month)}-${two(time.day)} $clock';
+}
+
+class _ChatHistorySheet extends StatefulWidget {
+  const _ChatHistorySheet({
+    required this.d,
+    required this.scope,
+    required this.shopId,
+    required this.activeId,
+    required this.onDeleteActive,
+  });
+
+  final Directory d;
+  final String scope;
+  final String? shopId;
+  final String activeId;
+  final VoidCallback onDeleteActive;
+
+  @override
+  State<_ChatHistorySheet> createState() => _ChatHistorySheetState();
+}
+
+class _ChatHistorySheetState extends State<_ChatHistorySheet> {
+  @override
+  Widget build(BuildContext context) {
+    final history = widget.d.chatsFor(widget.scope, widget.shopId);
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * .7,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Text('Chat history', style: display(24)),
+            ),
+            if (history.isEmpty)
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 8, 20, 28),
+                child: Text('No previous chats yet.'),
+              )
+            else
+              Flexible(
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: history.length,
+                  itemBuilder: (context, index) {
+                    final item = history[index];
+                    return ListTile(
+                      leading: const Icon(Icons.chat_bubble_outline),
+                      title: Text(
+                        item.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      subtitle: Text(
+                        '${item.turns.length} '
+                        '${item.turns.length == 1 ? 'exchange' : 'exchanges'}'
+                        ' · ${chatTimeLabel(item.updatedAt)}',
+                      ),
+                      selected: item.id == widget.activeId,
+                      trailing: IconButton(
+                        tooltip: 'Delete chat',
+                        icon: const Icon(Icons.delete_outline),
+                        onPressed: () async {
+                          final active = item.id == widget.activeId;
+                          await widget.d.deleteChat(item);
+                          if (!mounted) return;
+                          if (active) widget.onDeleteActive();
+                          setState(() {});
+                        },
+                      ),
+                      onTap: () => Navigator.pop(context, item),
+                    );
+                  },
+                ),
+              ),
+            const SizedBox(height: 8),
+          ],
         ),
       ),
     );

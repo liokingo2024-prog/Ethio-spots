@@ -18,6 +18,7 @@ part 'listing_draft.dart';
 part 'listing.dart';
 part 'assistant_data.dart';
 part 'assistant_tools.dart';
+part 'chat_history.dart';
 
 const categories = [
   'Coffee',
@@ -592,14 +593,132 @@ class Directory extends ChangeNotifier {
     notifyListeners();
   }
 
+  final chats = <ChatConversation>[];
+
+  String get _chatStorageKey {
+    final account = online ? store?.userId : null;
+    return account == null ? 'chat.history.v1' : 'chat.history.v1:$account';
+  }
+
+  void loadChats() {
+    chats.clear();
+    final raw = prefs.getString(_chatStorageKey);
+    if (raw == null) return;
+    try {
+      final data = jsonDecode(raw);
+      final saved = data is Map ? data['chats'] : null;
+      if (saved is! List) return;
+      for (final item in saved) {
+        if (item is! Map) continue;
+        final id = item['id'];
+        final scope = item['scope'];
+        if (id is! String || scope is! String) continue;
+        final turns = <ChatTurn>[];
+        final savedTurns = item['turns'];
+        if (savedTurns is List) {
+          for (final turn in savedTurns) {
+            if (turn is! Map) continue;
+            final restored = ChatTurn.fromStorage(
+              Map<String, dynamic>.from(turn),
+              this,
+            );
+            if (restored != null) turns.add(restored);
+          }
+        }
+        if (turns.isEmpty) continue;
+        chats.add(
+          ChatConversation(
+            id: id,
+            scope: scope,
+            shopId: item['shopId'] is String ? item['shopId'] as String : null,
+            turns: turns,
+            updatedAt: item['updatedAt'] is int ? item['updatedAt'] as int : 0,
+          ),
+        );
+      }
+      chats.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    } on Object {
+      chats.clear();
+    }
+  }
+
+  List<ChatConversation> chatsFor(String scope, String? shopId) => [
+    for (final chat in chats)
+      if (chat.scope == scope && chat.shopId == shopId) chat,
+  ];
+
+  ChatConversation? latestChat(String scope, String? shopId) =>
+      chatsFor(scope, shopId).firstOrNull;
+
+  ChatConversation newChat(String scope, String? shopId) => ChatConversation(
+    id: const Uuid().v4(),
+    scope: scope,
+    shopId: shopId,
+  );
+
+  Future<void> saveChat(ChatConversation chat) async {
+    chat.updatedAt = DateTime.now().millisecondsSinceEpoch;
+    chats.removeWhere((c) => c.id == chat.id);
+    if (chat.turns.isNotEmpty) {
+      if (chat.turns.length > _maxTurnsPerChat) {
+        chat.turns.removeRange(0, chat.turns.length - _maxTurnsPerChat);
+      }
+      chats.add(chat);
+    }
+    chats.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    if (chats.length > _maxSavedChats) {
+      chats.removeRange(_maxSavedChats, chats.length);
+    }
+    await _writeChats();
+  }
+
+  Future<void> deleteChat(ChatConversation chat) async {
+    chats.removeWhere((c) => c.id == chat.id);
+    await _writeChats();
+  }
+
+  Future<void> _writeChats() async {
+    bool written;
+    try {
+      written = await prefs.setString(
+        _chatStorageKey,
+        jsonEncode({
+          'chats': [
+            for (final chat in chats)
+              {
+                'id': chat.id,
+                'scope': chat.scope,
+                if (chat.shopId != null) 'shopId': chat.shopId,
+                'updatedAt': chat.updatedAt,
+                'turns': [
+                  for (final turn in chat.turns) turn.toStorageJson(),
+                ],
+              },
+          ],
+        }),
+      );
+    } on Exception {
+      written = false;
+    }
+    if (!written && !storageError) {
+      storageError = true;
+      notifyListeners();
+    }
+  }
+
   Directory(this.prefs, {Embeddings? model, AiApi? api, this.store})
     : _model = model,
       api = api ?? AiApi(invokeEdge: store?.invokeAi) {
     if (online) {
       spots = [];
       reviews = [];
-      return;
+    } else {
+      _loadLocal();
     }
+    loadChats();
+  }
+
+  void _loadLocal() {
     final raw = prefs.getString('directory.v1');
     if (raw == null) return;
     final data = jsonDecode(raw);
@@ -872,6 +991,8 @@ class Directory extends ChangeNotifier {
     accountPhone = '';
     locationGranted = false;
     landingTab = 0;
+    chats.clear();
+    await prefs.remove(_chatStorageKey);
     persist();
   }
 

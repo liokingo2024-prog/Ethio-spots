@@ -304,4 +304,76 @@ void main() {
       );
     },
   );
+
+  testWidgets('message actions sit under the user message, not the AI panel', (
+    t,
+  ) async {
+    await mount(t, (_) => {'answer': 'Answer 1'});
+    await submit(t, 'Hello');
+    final panel = find.ancestor(
+      of: find.text('Answer 1'),
+      matching: find.byType(Panel),
+    );
+    expect(panel, findsOneWidget);
+    for (final tooltip in [
+      'Edit message',
+      'Retry response',
+      'Delete exchange',
+    ]) {
+      expect(find.byTooltip(tooltip), findsOneWidget);
+      expect(
+        find.descendant(of: panel, matching: find.byTooltip(tooltip)),
+        findsNothing,
+      );
+    }
+    final editY = t.getTopLeft(find.byTooltip('Edit message')).dy;
+    expect(editY, lessThan(t.getTopLeft(panel).dy));
+  });
+
+  testWidgets('chat history restores after restart and survives New chat', (
+    t,
+  ) async {
+    t.view.physicalSize = const Size(360, 810);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final first = Directory(
+      prefs,
+      api: fakeApi((_) => {'answer': 'Answer 1'}),
+    );
+    await t.pumpWidget(MaterialApp(home: ShopAssistant(first)));
+    await t.pumpAndSettle();
+    await submit(t, 'Hello');
+    expect(find.text('Answer 1'), findsOneWidget);
+    expect(first.chatsFor('explore', null), hasLength(1));
+    await t.pumpAndSettle();
+
+    final second = Directory(
+      prefs,
+      api: fakeApi((_) => {'answer': 'Answer 2'}),
+    );
+    expect(second.chatsFor('explore', null), hasLength(1));
+    expect(second.chatsFor('shop', 'tomoca'), isEmpty);
+    await t.pumpWidget(MaterialApp(home: ShopAssistant(second)));
+    await t.pumpAndSettle();
+    expect(find.text('Hello'), findsOneWidget);
+    expect(find.text('Answer 1'), findsOneWidget);
+
+    await tap(t, find.byTooltip('New chat'));
+    expect(find.text('Hello'), findsNothing);
+    expect(find.text('What would you like to find?'), findsOneWidget);
+    expect(second.chatsFor('explore', null), hasLength(1));
+
+    await tap(t, find.byTooltip('Chat history'));
+    expect(find.textContaining('1 exchange'), findsOneWidget);
+    await tap(t, find.text('Hello'));
+    expect(find.text('Answer 1'), findsOneWidget);
+
+    await tap(t, find.byTooltip('Chat history'));
+    await tap(t, find.byTooltip('Delete chat'));
+    expect(find.text('No previous chats yet.'), findsOneWidget);
+    expect(second.chatsFor('explore', null), isEmpty);
+  });
 }
