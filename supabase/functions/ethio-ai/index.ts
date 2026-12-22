@@ -229,22 +229,50 @@ export async function handle(
           },
           body: JSON.stringify(payload),
         });
-        if (response.ok) return json(await readReply(route.provider, response));
+        if (response.ok) {
+          try {
+            return json(await readReply(route.provider, response));
+          } catch (error) {
+            console.error(
+              "ethio-ai invalid model reply",
+              route.provider,
+              route.model,
+              String(error),
+            );
+            break;
+          }
+        }
       } catch (error) {
         if (
           (!response && error instanceof TypeError) ||
           (error instanceof DOMException && error.name === "TimeoutError")
         ) {
+          console.error(
+            "ethio-ai network error",
+            route.provider,
+            route.model,
+            String(error),
+          );
           continue;
         }
         throw error;
       }
-      await response.body?.cancel();
+      const detail = (await response.text().catch(() => ""))
+        .replaceAll(route.api_key, "[redacted]")
+        .slice(0, 300);
+      console.error(
+        "ethio-ai provider error",
+        route.provider,
+        route.model,
+        response.status,
+        detail,
+      );
       // Never replay a refused or invalid prompt against a different provider.
       if (![408, 429].includes(response.status) && response.status < 500) break;
     }
     return json({ error: "Model request failed" }, 502);
-  } catch {
+  } catch (error) {
+    console.error("ethio-ai request error", String(error));
     return json({ error: "AI request failed" }, 502);
   }
 }
