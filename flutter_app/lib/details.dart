@@ -214,8 +214,20 @@ class Details extends StatelessWidget {
                         ),
                         space,
                         FilledButton.tonalIcon(
-                          onPressed: () =>
-                              open(context, ShopAssistant(d, spot: s)),
+                          onPressed: () {
+                            if (!ensureSignedIn(
+                              context,
+                              d,
+                              d.tr(
+                                'Sign in to ask AI about this listing.',
+                                'ስለ ዚህ ዝርዝር AI መጠየቅ ለመፈለግ ይግቡ።',
+                                'Waa’ee tarree kanaa AI gaafachuuf seeni.',
+                              ),
+                            )) {
+                              return;
+                            }
+                            open(context, ShopAssistant(d, spot: s));
+                          },
                           icon: const Icon(Icons.auto_awesome_rounded),
                           label: Text(
                             s.isService
@@ -744,7 +756,37 @@ class _ReviewSectionState extends State<_ReviewSection> {
           space,
           Text('Share your experience', style: display(22)),
           const SizedBox(height: 10),
-          Panel(
+          if (d.needsSignIn)
+            Panel(
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('Sign in to comment and rate', style: strong),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Guests can read all reviews. Sign in to post your own rating and review.',
+                  ),
+                  space,
+                  FilledButton.icon(
+                    onPressed: () => open(
+                      context,
+                      SignInPage(
+                        client: d.store!.client,
+                        reason: d.tr(
+                          'Sign in to post a comment or rating.',
+                          'አስተያየት ወይም ደረጃ ለመስጠት ይግቡ።',
+                          'Yaada ykn sadarkaa laachuuf seeni.',
+                        ),
+                      ),
+                    ),
+                    icon: const Icon(Icons.login_rounded),
+                    label: Text(d.tr('Sign in', 'ግባ', 'Seeni')),
+                  ),
+                ],
+              ),
+            )
+          else
+            Panel(
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

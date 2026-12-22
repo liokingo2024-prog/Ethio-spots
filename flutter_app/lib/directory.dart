@@ -712,10 +712,41 @@ class Directory extends ChangeNotifier {
     if (online) {
       spots = [];
       reviews = [];
+      _loadGuestSettings();
     } else {
       _loadLocal();
     }
     loadChats();
+  }
+
+  bool get needsSignIn => online && store?.userId == null;
+
+  void _loadGuestSettings() {
+    final raw = prefs.getString('guest.settings.v1');
+    if (raw == null) return;
+    try {
+      final data = jsonDecode(raw);
+      if (data is! Map) return;
+      if (data['dark'] is bool) dark = data['dark'] as bool;
+      final lang = data['language'];
+      if (lang is int && lang >= 0 && lang < languages.length) language = lang;
+      if (data['saved'] is List) {
+        saved = (data['saved'] as List).whereType<String>().toSet();
+      }
+    } on Object {
+      // Corrupt guest settings fall back to defaults.
+    }
+  }
+
+  Future<void> _saveGuestSettings() async {
+    await prefs.setString(
+      'guest.settings.v1',
+      jsonEncode({
+        'dark': dark,
+        'language': language,
+        'saved': saved.toList(),
+      }),
+    );
   }
 
   void _loadLocal() {
@@ -827,6 +858,13 @@ class Directory extends ChangeNotifier {
   }
 
   Future<bool> preferences({String? name, int? locale, bool? night}) {
+    if (needsSignIn) {
+      if (name != null) profile = name;
+      if (locale != null) language = locale;
+      if (night != null) dark = night;
+      notifyListeners();
+      return _saveGuestSettings().then((_) => true);
+    }
     return _change(
       'profile',
       (db) async {
@@ -908,6 +946,16 @@ class Directory extends ChangeNotifier {
 
   void bookmark(Spot s) {
     final add = !saved.contains(s.id);
+    if (needsSignIn) {
+      if (add) {
+        saved.add(s.id);
+      } else {
+        saved.remove(s.id);
+      }
+      _saveGuestSettings();
+      notifyListeners();
+      return;
+    }
     _change(
       'bookmark:${s.id}',
       (db) => db.toggle('ethio_bookmarks', 'listing_id', s.id, add),
@@ -925,6 +973,7 @@ class Directory extends ChangeNotifier {
   }
 
   Future<void> view(Spot s) async {
+    if (needsSignIn) return;
     if (!online) {
       views[s.id] = (views[s.id] ?? 0) + 1;
       await persist();
@@ -939,6 +988,11 @@ class Directory extends ChangeNotifier {
 
   void helpful(Review r) {
     final add = !r.helpful;
+    if (needsSignIn) {
+      r.helpful = add;
+      notifyListeners();
+      return;
+    }
     _change(
       'vote:${r.id}',
       (db) => db.toggle('ethio_votes', 'review_id', r.id, add),

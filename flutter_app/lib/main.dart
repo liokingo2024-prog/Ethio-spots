@@ -24,7 +24,6 @@ part 'discovery.dart';
 part 'details.dart';
 part 'studio.dart';
 part 'listing_widgets.dart';
-part 'onboarding.dart';
 part 'workspace.dart';
 part 'navigation.dart';
 part 'map.dart';
@@ -157,9 +156,7 @@ class EthioSpots extends StatelessWidget {
             Expanded(child: child!),
           ],
         ),
-        home: data.onboarded
-            ? Shell(data)
-            : OnboardingFlow(data, signInFailed: signInFailed),
+        home: Shell(data, signInFailed: signInFailed),
       );
     },
   );
@@ -256,7 +253,8 @@ class Panel extends StatelessWidget {
 
 class Shell extends StatefulWidget {
   final Directory data;
-  const Shell(this.data, {super.key});
+  final bool signInFailed;
+  const Shell(this.data, {super.key, this.signInFailed = false});
   @override
   State<Shell> createState() => _ShellState();
 }
@@ -269,6 +267,19 @@ class _ShellState extends State<Shell> {
     super.initState();
     index = widget.data.landingTab.clamp(0, 3);
     widget.data.landingTab = 0;
+    if (widget.signInFailed && widget.data.store != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        open(
+          context,
+          SignInPage(
+            client: widget.data.store!.client,
+            initialError:
+                'Sign-in was cancelled or the link expired. Please try again.',
+          ),
+        );
+      });
+    }
   }
 
   void select(int i) => setState(() => index = i);
@@ -318,58 +329,65 @@ class Settings extends StatelessWidget {
           const Icon(Icons.account_circle_rounded, size: 64, color: gold),
           space,
           Text(
-            d.profile.isEmpty
+            d.needsSignIn
+                ? 'Guest explorer'
+                : d.profile.isEmpty
                 ? (d.online ? 'Explorer' : 'Guest explorer')
                 : d.profile,
             textAlign: TextAlign.center,
             style: display(24),
           ),
           Text(
-            d.online
+            d.needsSignIn
+                ? 'Browsing as guest. Sign in only for AI, listings and reviews.'
+                : d.online
                 ? d.store!.client.auth.currentUser?.email ?? 'Signed in'
                 : 'Your profile is stored on this device.',
             textAlign: TextAlign.center,
           ),
-          if (d.role.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(
-                d.role == 'owner' ? 'Shop Owner' : 'Customer',
-                textAlign: TextAlign.center,
-                style: strong.copyWith(
-                  color: Theme.of(context).colorScheme.primary,
+          space,
+          if (d.needsSignIn)
+            FilledButton(
+              onPressed: () => open(
+                context,
+                SignInPage(
+                  client: d.store!.client,
+                  reason:
+                      'Sign in to use AI chat, create or manage listings, and post reviews.',
                 ),
               ),
-            ),
-          space,
-          FilledButton(
-            onPressed: () async {
-              final name = await ask(
-                context,
-                d,
-                d.online ? 'Profile' : 'Local profile',
-                'Display name',
-                initial: d.profile,
-              );
-              if (name != null) {
-                d.preferences(name: name);
-              }
-            },
-            child: Text(
-              !d.online && d.profile.isEmpty
-                  ? 'Create local profile'
-                  : 'Edit name',
-            ),
-          ),
-          if (d.online)
-            TextButton(onPressed: d.signOut, child: const Text('Sign out'))
-          else if (d.profile.isNotEmpty)
-            TextButton(
-              onPressed: () {
-                d.preferences(name: '');
+              child: Text(d.tr('Sign in', 'ግባ', 'Seeni')),
+            )
+          else ...[
+            FilledButton(
+              onPressed: () async {
+                final name = await ask(
+                  context,
+                  d,
+                  d.online ? 'Profile' : 'Local profile',
+                  'Display name',
+                  initial: d.profile,
+                );
+                if (name != null) {
+                  d.preferences(name: name);
+                }
               },
-              child: const Text('Switch to guest'),
+              child: Text(
+                !d.online && d.profile.isEmpty
+                    ? 'Create local profile'
+                    : 'Edit name',
+              ),
             ),
+            if (d.online)
+              TextButton(onPressed: d.signOut, child: const Text('Sign out'))
+            else if (d.profile.isNotEmpty)
+              TextButton(
+                onPressed: () {
+                  d.preferences(name: '');
+                },
+                child: const Text('Switch to guest'),
+              ),
+          ],
         ],
       ),
     ),

@@ -157,7 +157,7 @@ class _SessionGateState extends State<_SessionGate> {
       this.signInFailed = signInFailed && store.userId == null;
       directory = d;
       failed = false;
-      loading = store.userId != null && !recovery;
+      loading = !recovery;
     });
     if (!loading) return;
     final ok = await d.refresh();
@@ -182,7 +182,7 @@ class _SessionGateState extends State<_SessionGate> {
       return _StatusPage(
         'Unable to load your directory. Check the connection and database setup.',
         retry: load,
-        signOut: directory.signOut,
+        signOut: directory.needsSignIn ? null : directory.signOut,
       );
     }
     if (recovery) {
@@ -454,4 +454,46 @@ class _AccountFormState extends State<_AccountForm> {
       ),
     );
   }
+}
+
+
+bool ensureSignedIn(BuildContext context, Directory d, String reason) {
+  if (!d.needsSignIn) return true;
+  open(
+    context,
+    SignInPage(client: d.store!.client, reason: reason),
+  );
+  return false;
+}
+
+class SignInPage extends StatelessWidget {
+  final SupabaseClient client;
+  final String reason, appBarTitle;
+  final String? initialError;
+
+  SignInPage({
+    required this.client,
+    this.reason = '',
+    this.appBarTitle = 'Sign in',
+    this.initialError,
+    super.key,
+  });
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(appBarTitle, style: strong)),
+    body: SafeArea(
+      child: PageList([
+        if (reason.isNotEmpty) ...[
+          Text(reason, style: strong.copyWith(fontSize: 15)),
+          space,
+        ],
+        const Text(
+          'One account works for both discovering places and running your own listings. You can keep browsing without signing in.',
+        ),
+        space,
+        _AccountForm(client, initialError: initialError),
+      ]),
+    ),
+  );
 }

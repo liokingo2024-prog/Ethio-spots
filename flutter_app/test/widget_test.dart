@@ -284,29 +284,7 @@ void main() {
     expect(find.textContaining('turn on visibility'), findsOneWidget);
     expect(find.textContaining('2 unanswered reviews'), findsNothing);
   });
-  testWidgets('Onboarding leads a customer into Explore', (t) async {
-    t.view.physicalSize = const Size(390, 844);
-    t.view.devicePixelRatio = 1;
-    addTearDown(t.view.resetPhysicalSize);
-    addTearDown(t.view.resetDevicePixelRatio);
-    SharedPreferences.setMockInitialValues({});
-    final d = Directory(await SharedPreferences.getInstance(), model: model);
-    await t.pumpWidget(EthioSpots(d));
-    await t.pumpAndSettle();
-    expect(find.text('Get Started'), findsOneWidget);
-    await press(t, find.text('Get Started'));
-    await press(t, find.text('Continue with Google'));
-    await press(t, find.text('Customer'));
-    await press(t, find.text('Continue'));
-    await t.enterText(find.byType(TextField).at(0), 'Almaz Tesfaye');
-    await t.enterText(find.byType(TextField).at(1), '911234567');
-    await press(t, find.text('Grant Permission'));
-    await press(t, find.text('Continue'));
-    expect(find.text('Explore Ethiopia'), findsOneWidget);
-    expect(Directory(d.prefs).accountName, 'Almaz Tesfaye');
-    expect(Directory(d.prefs).onboarded, isTrue);
-  });
-  testWidgets('Owner onboarding syncs a shop and lands in My listings', (
+  testWidgets('First launch opens Explore directly without sign-in or role choice', (
     t,
   ) async {
     t.view.physicalSize = const Size(390, 844);
@@ -317,49 +295,15 @@ void main() {
     final d = Directory(await SharedPreferences.getInstance(), model: model);
     await t.pumpWidget(EthioSpots(d));
     await t.pumpAndSettle();
-    await press(t, find.text('Get Started'));
-    await press(t, find.text('Continue with Google'));
-    await press(t, find.text('Shop Owner'));
-    await press(t, find.text('Continue'));
-    final step1 = find.byType(TextField);
-    await t.enterText(step1.at(0), 'My Cafe');
-    await t.enterText(step1.at(1), 'Fresh coffee in Addis.');
-    await press(t, find.byType(DropdownButtonFormField<String>));
-    await press(t, find.text('Cafe / ካፌ').last);
-    await press(t, find.text('Continue'));
-    await t.scrollUntilVisible(find.text('Continue'), 400);
-    await t.pumpAndSettle();
-    await press(t, find.text('Continue'));
-    final step3 = find.byType(TextField);
-    await t.enterText(step3.at(0), 'Bole Medhanialem');
-    await t.enterText(step3.at(1), 't.me/mycafe');
-    final map = find.byType(MapView).first;
-    await t.ensureVisible(map);
-    await t.pumpAndSettle();
-    await t.tapAt(t.getRect(map).center + const Offset(40, 30));
-    await t.pumpAndSettle();
-    await press(t, find.text('Complete Sync & Save'));
-    expect(find.text('Enterprise Synced Successfully!'), findsOneWidget);
-    await press(t, find.text('Continue'));
-    expect(find.text('My Cafe').hitTestable(), findsOneWidget);
-    final saved = Directory(d.prefs);
-    final shop = saved.spots.last;
-    expect(shop.name, 'My Cafe');
-    expect(shop.latitude, isNot(9.0192));
-    expect(shop.longitude, isNot(38.7525));
-    expect(shop.latitude, closeTo(9.014, 0.01));
-    expect(shop.longitude, closeTo(38.759, 0.01));
-    expect(shop.category, 'Coffee');
-    expect(shop.owned, isTrue);
-    expect(shop.payments, ['Telebirr', 'CBE Birr', 'Cash']);
-    expect(shop.hours.first, '08:00–20:00');
-    expect(shop.hours.last, 'Closed');
-    expect(shop.landmark, 'Bole Medhanialem');
-    expect(shop.telegram, 'mycafe');
-    expect(shop.ownerName, 'Shop Owner Account');
-    expect(saved.onboarded, isTrue);
-    expect(saved.role, 'owner');
+    expect(find.byType(Shell), findsOneWidget);
+    expect(find.text('Explore Ethiopia'), findsOneWidget);
+    expect(find.text('Get Started'), findsNothing);
+    expect(find.text('Select Your Role'), findsNothing);
+    await press(t, find.text('Entoto Park'));
+    expect(find.byType(Details), findsOneWidget);
+    expect(find.text('Entoto Park'), findsWidgets);
   });
+
   testWidgets('Post a review, then reply as a shop owner', (t) async {
     final d = await start(t);
     await press(t, find.widgetWithText(ChoiceChip, 'Dining'));

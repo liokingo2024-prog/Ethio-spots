@@ -106,13 +106,37 @@ class SupabaseStore {
   }
 
   Future<void> load(Directory d) async {
-    final id = uid;
-    final profile = await client
-        .from('ethio_profiles')
-        .select()
-        .eq('id', id)
-        .maybeSingle();
-    final data = await Future.wait([
+    final id = client.auth.currentUser?.id == userId ? userId : null;
+    Future<List<Map<String, dynamic>>> emptyRows() async => [];
+    Future<Map<String, dynamic>?> profileQuery() async {
+      if (id == null) return null;
+      var row = await client
+          .from('ethio_profiles')
+          .select()
+          .eq('id', id)
+          .maybeSingle();
+      if (row == null) {
+        final email = client.auth.currentUser?.email ?? '';
+        final meta = client.auth.currentUser?.userMetadata?['full_name'];
+        final display = meta is String && meta.trim().isNotEmpty
+            ? meta.trim()
+            : email.split('@').first;
+        await client.from('ethio_profiles').upsert({
+          'id': id,
+          'display_name': display,
+          'role': 'customer',
+        });
+        row = await client
+            .from('ethio_profiles')
+            .select()
+            .eq('id', id)
+            .maybeSingle();
+      }
+      return row;
+    }
+
+    final results = await Future.wait<Object?>([
+      profileQuery(),
       _pages(
         (a, b) => client
             .from('ethio_listings')
@@ -131,30 +155,47 @@ class SupabaseStore {
             .order('id')
             .range(a, b),
       ),
-      _pages(
-        (a, b) => client
-            .from('ethio_bookmarks')
-            .select('listing_id')
-            .order('listing_id')
-            .range(a, b),
-      ),
-      _pages(
-        (a, b) => client
-            .rpc<List<Map<String, dynamic>>>('ethio_activity')
-            .order('listing_id')
-            .range(a, b),
-      ),
-      _pages(
-        (a, b) => client
-            .rpc<List<Map<String, dynamic>>>('ethio_helpful')
-            .order('review_id')
-            .range(a, b),
-      ),
+      if (id != null)
+        _pages(
+          (a, b) => client
+              .from('ethio_bookmarks')
+              .select('listing_id')
+              .order('listing_id')
+              .range(a, b),
+        )
+      else
+        emptyRows(),
+      if (id != null)
+        _pages(
+          (a, b) => client
+              .rpc<List<Map<String, dynamic>>>('ethio_activity')
+              .order('listing_id')
+              .range(a, b),
+        )
+      else
+        emptyRows(),
+      if (id != null)
+        _pages(
+          (a, b) => client
+              .rpc<List<Map<String, dynamic>>>('ethio_helpful')
+              .order('review_id')
+              .range(a, b),
+        )
+      else
+        emptyRows(),
     ]);
-    final spots = [for (final row in data[0]) listing(row, id)];
-    final votes = {for (final row in data[4]) row['review_id']: row};
+    final profile = results[0] as Map<String, dynamic>?;
+    final listingRows = results[1]! as List<Map<String, dynamic>>;
+    final reviewRows = results[2]! as List<Map<String, dynamic>>;
+    final bookmarkRows = results[3]! as List<Map<String, dynamic>>;
+    final activityRows = results[4]! as List<Map<String, dynamic>>;
+    final voteRows = results[5]! as List<Map<String, dynamic>>;
+    final spots = [
+      for (final row in listingRows) listing(row, id ?? ''),
+    ];
+    final votes = {for (final row in voteRows) row['review_id']: row};
     final reviews = [
-      for (final row in data[1])
+      for (final row in reviewRows)
         Review(
           row['listing_id'],
           row['author'],
@@ -168,19 +209,23 @@ class SupabaseStore {
           helpfulCount: votes[row['id']]?['others'] ?? 0,
         ),
     ];
-    if (uid != id) return;
+    if (client.auth.currentUser?.id != id) return;
     d.spots = spots;
     d.reviews = reviews;
-    d.saved = {for (final row in data[2]) row['listing_id'] as String};
-    d.views = {for (final row in data[3]) row['listing_id']: row['views']};
-    d.saves = {for (final row in data[3]) row['listing_id']: row['saves']};
-    d.profile = profile?['display_name'] ?? '';
-    d.accountName = profile?['account_name'] ?? '';
-    d.accountPhone = profile?['phone'] ?? '';
-    d.role = profile?['role'] ?? '';
-    d.dark = profile?['dark'] ?? false;
-    d.language = profile?['language'] ?? 0;
-    d.onboarded = profile != null;
+    if (id != null) {
+      d.saved = {
+        for (final row in bookmarkRows) row['listing_id'] as String,
+      };
+      d.views = {for (final row in activityRows) row['listing_id']: row['views']};
+      d.saves = {for (final row in activityRows) row['listing_id']: row['saves']};
+      d.profile = profile?['display_name'] ?? '';
+      d.accountName = profile?['account_name'] ?? '';
+      d.accountPhone = profile?['phone'] ?? '';
+      d.role = profile?['role'] ?? '';
+      d.dark = profile?['dark'] ?? false;
+      d.language = profile?['language'] ?? 0;
+    }
+    d.onboarded = true;
     d.loadChats();
   }
 
@@ -190,7 +235,7 @@ class SupabaseStore {
       'display_name': d.profile,
       'account_name': d.accountName,
       'phone': d.accountPhone,
-      'role': d.role,
+      'role': d.role.isEmpty ? 'customer' : d.role,
       'dark': d.dark,
       'language': d.language,
     });

@@ -118,6 +118,17 @@ class _DiscoverState extends State<Discover> {
       ),
       onPressed: () {
         FocusScope.of(context).unfocus();
+        if (!ensureSignedIn(
+          context,
+          d,
+          d.tr(
+            'Sign in to use AI chat.',
+            'AI ውይይት ለመጠቀም ይግቡ።',
+            'Haasawa AI fayyadamuuf seeni.',
+          ),
+        )) {
+          return;
+        }
         open(context, ShopAssistant(d, initial: search.text));
       },
     );

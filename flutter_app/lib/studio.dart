@@ -1,5 +1,15 @@
 part of 'main.dart';
 
+String cleanTelegram(String raw) {
+  var value = raw.trim();
+  value = value.replaceFirst(
+    RegExp(r'^(https?://)?(www\.)?t\.me/', caseSensitive: false),
+    '',
+  );
+  if (value.startsWith('@')) value = value.substring(1);
+  return value;
+}
+
 Future<String?> choosePhoto(
   BuildContext context,
   Directory d,
@@ -163,6 +173,17 @@ class _MyListingsState extends State<MyListings> {
   }
 
   Future<void> edit([Spot? shop]) async {
+    if (!ensureSignedIn(
+      context,
+      d,
+      d.tr(
+        'Sign in to create and manage listings.',
+        'ዝርዝር ለመፍጠርና ለማስተዳደር ይግቡ።',
+        'Tarree uumuufi bulchuuf seeni.',
+      ),
+    )) {
+      return;
+    }
     ScaffoldMessenger.of(context).removeCurrentSnackBar();
     final result = await open<Spot>(context, Editor(d, spot: shop));
     if (result != null && mounted) reset();
@@ -203,6 +224,46 @@ class _MyListingsState extends State<MyListings> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    if (d.needsSignIn) {
+      return PageList([
+        const SizedBox(height: 8),
+        Text(t(d, 'myListings'), style: display(27)),
+        space,
+        Panel(
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Icon(Icons.storefront_outlined, size: 48, color: gold),
+              space,
+              Text(
+                d.tr(
+                  'Sign in to add and manage your listings. You can browse shops and services without an account.',
+                  'ዝርዝሮችን ለመጨመርና ለማስተዳደር ይግቡ። ያለ መለያ ሱቆችን መመልከት ይችላሉ።',
+                  'Galmeewwan kee dabaliifi bulchuuf seeni. Galmeewwan malee akkaataa ilaaluu ni dandeessu.',
+                ),
+                textAlign: TextAlign.center,
+              ),
+              space,
+              FilledButton.icon(
+                onPressed: () => open(
+                  context,
+                  SignInPage(
+                    client: d.store!.client,
+                    reason: d.tr(
+                      'Sign in to create and manage listings.',
+                      'ዝርዝር ለመፍጠርና ለማስተዳደር ይግቡ።',
+                      'Tarree uumuufi bulchuuf seeni.',
+                    ),
+                  ),
+                ),
+                icon: const Icon(Icons.login_rounded),
+                label: Text(d.tr('Sign in', 'ግባ', 'Seeni')),
+              ),
+            ],
+          ),
+        ),
+      ]);
+    }
     // Locally created shops have timestamp IDs. Show the newest above the examples.
     final created = <Spot>[];
     final examples = <Spot>[];

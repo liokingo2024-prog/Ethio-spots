@@ -235,17 +235,39 @@ class _AppDrawer extends StatelessWidget {
                     onTap: () => aboutApp(context, d),
                   ),
                   const Divider(height: 20, indent: 16, endIndent: 16),
-                  ListTile(
-                    leading: Icon(Icons.logout_rounded, color: scheme.error),
-                    title: Text(
-                      d.tr('Sign out', 'ውጣ', 'Ba’i'),
-                      style: style.copyWith(color: scheme.error),
+                  if (d.needsSignIn)
+                    ListTile(
+                      leading: const Icon(Icons.login_rounded),
+                      title: Text(
+                        d.tr('Sign in', 'ግባ', 'Seeni'),
+                        style: style,
+                      ),
+                      onTap: () {
+                        final nav = Navigator.of(context);
+                        Navigator.pop(context);
+                        nav.push(
+                          MaterialPageRoute(
+                            builder: (_) => SignInPage(
+                              client: d.store!.client,
+                              reason:
+                                  'Sign in to use AI chat, manage listings and post reviews.',
+                            ),
+                          ),
+                        );
+                      },
+                    )
+                  else
+                    ListTile(
+                      leading: Icon(Icons.logout_rounded, color: scheme.error),
+                      title: Text(
+                        d.tr('Sign out', 'ውጣ', 'Ba’i'),
+                        style: style.copyWith(color: scheme.error),
+                      ),
+                      onTap: () {
+                        Navigator.pop(context);
+                        d.signOut();
+                      },
                     ),
-                    onTap: () {
-                      Navigator.pop(context);
-                      d.signOut();
-                    },
-                  ),
                 ],
               ),
             ),
