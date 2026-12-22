@@ -642,7 +642,7 @@ class _EditorState extends State<Editor> {
     ...(draft.payments ?? old?.payments ?? ['Telebirr', 'CBE Birr', 'Cash']),
   };
   final fields = <String, TextEditingController>{};
-  bool adding => old == null && widget.proposal == null;
+  bool get adding => old == null && widget.proposal == null;
   int step = 0;
   bool categoryChosen = false;
   bool paymentsChosen = false;
