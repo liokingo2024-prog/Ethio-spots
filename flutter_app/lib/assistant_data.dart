@@ -371,22 +371,4 @@ class DirectoryAssistant {
       activity: List.unmodifiable(tools.activity),
     );
   }
-
-  Future<ListingDraft> draft(String notes, ListingDraft existing) async {
-    final response = await d.api.request(AiTask.draft, {
-      'notes': notes,
-      'language': languages[d.language],
-      'existing': {
-        if (existing.name.isNotEmpty) 'name': existing.name,
-        if (existing.description.isNotEmpty)
-          'description': existing.description,
-        if (existing.area.isNotEmpty) 'area': existing.area,
-        if (existing.category.isNotEmpty) 'category': existing.category,
-        if (existing.payments != null) 'payments': existing.payments,
-      },
-      'categories': categories,
-      'paymentOptions': paymentOptions,
-    });
-    return existing.withSuggestions(response, notes);
-  }
 }

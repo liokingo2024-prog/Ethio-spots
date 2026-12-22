@@ -121,42 +121,6 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     if (payCash) 'Cash',
   ];
 
-  Future<void> draftListing() async {
-    final existing = ListingDraft(
-      name: bizName.text,
-      description: bizAbout.text,
-      area: landmark.text,
-      phone: bizPhone.text,
-      category: category.isEmpty
-          ? ''
-          : kotlinCategories.firstWhere((c) => c.first == category).last,
-      payments: paymentsChosen ? selectedPayments : null,
-    );
-    final draft = await open<ListingDraft>(
-      context,
-      DraftPage(widget.data, existing),
-    );
-    if (!mounted || draft == null) return;
-    setState(() {
-      bizName.text = draft.name;
-      bizAbout.text = draft.description;
-      bizPhone.text = draft.phone;
-      landmark.text = draft.area;
-      if (draft.category.isNotEmpty) {
-        category = kotlinCategories
-            .firstWhere((c) => c.last == draft.category)
-            .first;
-      }
-      final methods = draft.payments;
-      if (methods != null) {
-        payTelebirr = methods.contains('Telebirr');
-        payCbeBirr = methods.contains('CBE Birr');
-        payMPesa = methods.contains('M-Pesa');
-        payCash = methods.contains('Cash');
-      }
-    });
-  }
-
   void _finishOwner() {
     final d = widget.data;
     if (bizName.text.trim().isEmpty || bizAbout.text.trim().isEmpty) {
@@ -751,8 +715,6 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       title: t(d, 'ownerStep1Title'),
       subtitle: t(d, 'ownerStep1Subtitle'),
       children: [
-        DraftButton(d, draftListing),
-        space,
         TextField(
           controller: bizName,
           decoration: InputDecoration(

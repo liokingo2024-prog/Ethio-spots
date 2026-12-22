@@ -136,21 +136,25 @@ void main() {
         ),
       );
       await tap(t, find.text('New'));
-      final fields = find.byType(TextFormField);
-      for (final entry in [
-        'Cafe',
-        'Local coffee',
-        'Bole',
-        '911222333',
-      ].indexed) {
-        await t.enterText(fields.at(entry.$1), entry.$2);
-      }
+      Finder field(String key) => find.descendant(
+        of: find.byKey(ValueKey(key)),
+        matching: find.byType(TextFormField),
+      );
+      await t.enterText(field('Shop name'), 'Cafe');
+      await tap(t, find.text('Next'));
+      await tap(t, find.text('Next'));
+      await t.enterText(field('Description'), 'Local coffee');
+      await tap(t, find.text('Next'));
+      await t.enterText(field('Address or landmark'), 'Bole');
       await tap(t, find.text('Shop location'));
       expect(gps.requests, 0);
       await tap(t, find.byTooltip('My location'));
       expect(gps.requests, 1);
       expect(find.text('9.0300° N, 38.7800° E'), findsOneWidget);
       await tap(t, find.text('Save pin'));
+      await tap(t, find.text('Next'));
+      await tap(t, find.text('Next'));
+      await t.enterText(field('Phone'), '911222333');
       await tap(t, find.text('Save listing'));
       final saved = Directory(d.prefs);
       final s = saved.spots.last;

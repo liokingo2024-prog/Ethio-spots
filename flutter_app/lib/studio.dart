@@ -642,6 +642,8 @@ class _EditorState extends State<Editor> {
     ...(draft.payments ?? old?.payments ?? ['Telebirr', 'CBE Birr', 'Cash']),
   };
   final fields = <String, TextEditingController>{};
+  bool adding => old == null && widget.proposal == null;
+  int step = 0;
   bool categoryChosen = false;
   bool paymentsChosen = false;
   late bool service = old?.isService ?? false;
@@ -881,34 +883,6 @@ class _EditorState extends State<Editor> {
     super.dispose();
   }
 
-  Future<void> draftListing() async {
-    final existing = ListingDraft(
-      name: fields['Shop name']!.text,
-      description: fields['Description']!.text,
-      area: fields['Address or landmark']!.text,
-      phone: fields['Phone']!.text,
-      category: categoryChosen ? category : '',
-      payments: paymentsChosen ? payments.toList() : null,
-    );
-    final draft = await open<ListingDraft>(
-      context,
-      DraftPage(widget.d, existing),
-    );
-    if (!mounted || draft == null) return;
-    setState(() {
-      fields['Shop name']!.text = draft.name;
-      fields['Description']!.text = draft.description;
-      fields['Address or landmark']!.text = draft.area;
-      fields['Phone']!.text = draft.phone;
-      if (draft.category.isNotEmpty) category = draft.category;
-      if (draft.payments != null) {
-        payments
-          ..clear()
-          ..addAll(draft.payments!);
-      }
-    });
-  }
-
   Future<void> pick() async {
     final picked = await choosePhoto(context, widget.d, photo);
     if (picked != null && mounted) setState(() => photo = picked);
@@ -1046,6 +1020,361 @@ class _EditorState extends State<Editor> {
     );
   }
 
+  Widget typeToggle(Directory d, ColorScheme scheme) => SegmentedButton<bool>(
+    showSelectedIcon: false,
+    style: SegmentedButton.styleFrom(
+      selectedBackgroundColor: scheme.primary,
+      selectedForegroundColor: scheme.onPrimary,
+      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
+      textStyle: strong.copyWith(fontSize: 13),
+    ),
+    segments: [
+      ButtonSegment(
+        value: false,
+        label: Text(
+          d.tr('Physical Place / Shop', 'ቦታ / ሱቅ', 'Bakka / Suuqii'),
+          textAlign: TextAlign.center,
+        ),
+      ),
+      ButtonSegment(
+        value: true,
+        label: Text(
+          d.tr('Service Provider', 'አገልግሎት ሰጪ', 'Kennaa tajaajilaa'),
+          textAlign: TextAlign.center,
+        ),
+      ),
+    ],
+    selected: {service},
+    onSelectionChanged: (selection) =>
+        setState(() => service = selection.single),
+  );
+
+  Widget photoField(Directory d) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      if (photo.isNotEmpty)
+        ClipRRect(
+          borderRadius: BorderRadius.circular(18),
+          child: listingPhoto(photo, height: 160, fit: BoxFit.cover),
+        ),
+      OutlinedButton.icon(
+        onPressed: pick,
+        icon: const Icon(Icons.add_a_photo_outlined),
+        label: Text(
+          d.online
+              ? (photo.isEmpty ? 'Add photo URL' : 'Change photo URL')
+              : photo.isEmpty
+              ? d.tr('Add photo', 'ፎቶ ጨምር', 'Suuraa dabali')
+              : d.tr('Change photo', 'ፎቶ ቀይር', 'Suuraa jijjiiri'),
+        ),
+      ),
+    ],
+  );
+
+  Widget nameField(Directory d) => field(
+    'Shop name',
+    draft.name.isEmpty ? old?.name : draft.name,
+    caption: service
+        ? d.tr('Provider name', 'የአገልግሎት ሰጪ ስም', 'Maqaa kennituu')
+        : d.tr('Shop name', 'የሱቁ ስም', 'Maqaa suuqii'),
+  );
+
+  Widget categoryField(Directory d) {
+    if (service) {
+      return DropdownButtonFormField<String>(
+        key: const ValueKey('trade'),
+        initialValue: trade,
+        isExpanded: true,
+        decoration: InputDecoration(
+          labelText: d.tr(
+            'Service category',
+            'የአገልግሎት ዘርፍ',
+            'Ramaddii tajaajilaa',
+          ),
+        ),
+        items: [
+          for (final c in serviceCategories)
+            DropdownMenuItem(
+              value: c,
+              child: Text(serviceCategoryLabel(d, c)),
+            ),
+        ],
+        onChanged: (value) => setState(() => trade = value!),
+      );
+    }
+    return DropdownButtonFormField<String>(
+      key: ValueKey(category),
+      initialValue: category,
+      isExpanded: true,
+      decoration: InputDecoration(
+        labelText: d.tr('Category', 'ዘርፍ', 'Ramaddii'),
+      ),
+      items: [
+        for (final c in categories)
+          DropdownMenuItem(
+            value: c,
+            child: Text(switch (c) {
+              'Coffee' => d.tr(c, 'ቡና', 'Buna'),
+              'Culture' => d.tr(c, 'ባህል', 'Aadaa'),
+              'Nature' => d.tr(c, 'ተፈጥሮ', 'Uumama'),
+              'Dining' => d.tr(c, 'ምግብ ቤት', 'Mana nyaataa'),
+              'Shopping' => d.tr(c, 'ግብይት', 'Bittaa'),
+              'Hotel' => d.tr(c, 'ሆቴል', 'Hoteela'),
+              'Pharmacy' => d.tr(c, 'ፋርማሲ', 'Mana qorichaa'),
+              'Hardware' => d.tr(
+                c,
+                'የግንባታ ዕቃዎች',
+                'Meeshaalee ijaarsaa',
+              ),
+              _ => c,
+            }),
+          ),
+      ],
+      onChanged: (s) => setState(() {
+        categoryChosen = true;
+        category = s!;
+      }),
+    );
+  }
+
+  Widget descriptionField(Directory d) => field(
+    'Description',
+    draft.description.isEmpty ? old?.about : draft.description,
+    caption: t(d, 'descriptionLabel'),
+    lines: 3,
+  );
+
+  Widget locationFields(Directory d, String pinTitle) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      field(
+        'Address or landmark',
+        draft.area.isEmpty
+            ? (old?.mobileOnly == true ? null : old?.area)
+            : draft.area,
+        caption: d.tr(
+          'Address or landmark',
+          'አድራሻ ወይም መለያ ቦታ',
+          'Teessoo ykn mallattoo bakka',
+        ),
+      ),
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.location_on_outlined),
+        title: Text(pinTitle, style: strong),
+        subtitle: Text(
+          shopPin?.label ??
+              d.tr(
+                service ? 'Choose a map pin' : 'Choose a shop pin',
+                'በካርታ ላይ ቦታ ይምረጡ',
+                'Kaartaa irratti bakka filadhaa',
+              ),
+        ),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () async {
+          final picked = await open<MapPoint>(
+            context,
+            MapPickerPage(
+              title: pinTitle,
+              latitude: mapCenter.latitude,
+              longitude: mapCenter.longitude,
+            ),
+          );
+          if (picked != null && mounted) {
+            setState(() => shopPin = picked);
+          }
+        },
+      ),
+    ],
+  );
+
+  Widget contactFields(Directory d) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      field(
+        'Phone',
+        draft.phone.isEmpty ? old?.phone : draft.phone,
+        caption: service
+            ? d.tr('Contact phone', 'የመገኛ ስልክ', 'Bilbila quunnamtii')
+            : d.tr('Phone', 'ስልክ', 'Bilbila'),
+        optional: !service && old != null && old!.phone.isEmpty,
+        prefix: '+251 ',
+        keyboard: TextInputType.phone,
+        validate: (value) => d.isPhoneValid(localPhone(value))
+            ? null
+            : d.tr(
+                'Use 9 digits starting with 7 or 9',
+                'በ7 ወይም በ9 የሚጀምሩ 9 አሃዞችን ያስገቡ',
+                'Lakkoofsa dijiitii 9 kan 7 ykn 9n jalqabu galchaa',
+              ),
+      ),
+      field(
+        'Telegram (optional)',
+        old?.telegram,
+        caption: d.tr(
+          'Telegram (optional)',
+          'Telegram (አማራጭ)',
+          'Telegram (dirqama miti)',
+        ),
+        optional: true,
+        prefix: 't.me/',
+        pattern: RegExp(r'^[a-zA-Z0-9_]+$'),
+        error: d.tr(
+          'Enter the username only',
+          'የተጠቃሚ ስም ብቻ ያስገቡ',
+          'Maqaa fayyadamaa qofa galchaa',
+        ),
+      ),
+      field(
+        'WhatsApp (optional)',
+        old?.whatsapp,
+        caption: d.tr(
+          'WhatsApp (optional)',
+          'WhatsApp (አማራጭ)',
+          'WhatsApp (dirqama miti)',
+        ),
+        optional: true,
+        prefix: 'wa.me/',
+        keyboard: TextInputType.phone,
+        pattern: RegExp(r'^\d{9,15}$'),
+        error: d.tr(
+          'Include the country code, digits only',
+          'የአገር ኮድ ጨምረው ቁጥር ብቻ ያስገቡ',
+          'Koodii biyyaa dabalatee lakkoofsa qofa galchaa',
+        ),
+      ),
+    ],
+  );
+
+  Widget paymentsSection(Directory d, ColorScheme scheme) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text(
+        d.tr('Accepted payments', 'የሚቀበሏቸው ክፍያዎች', 'Kaffaltii fudhatamu'),
+        style: strong.copyWith(fontSize: 13),
+      ),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 8,
+        runSpacing: 6,
+        children: [
+          for (final p in paymentOptions)
+            FilterChip(
+              shape: const StadiumBorder(),
+              side: BorderSide.none,
+              showCheckmark: false,
+              selectedColor: scheme.primary,
+              labelStyle: strong.copyWith(
+                fontSize: 12,
+                color: payments.contains(p)
+                    ? scheme.onPrimary
+                    : scheme.onSurface,
+              ),
+              label: Text(
+                p == 'Cash'
+                    ? d.tr(p, 'ጥሬ ገንዘብ', 'Maallaqa callaa')
+                    : p,
+              ),
+              selected: payments.contains(p),
+              onSelected: (v) => setState(() {
+                paymentsChosen = true;
+                v ? payments.add(p) : payments.remove(p);
+              }),
+            ),
+        ],
+      ),
+    ],
+  );
+
+  Widget hoursTile(Directory d, int openDays) => ListTile(
+    contentPadding: EdgeInsets.zero,
+    leading: const Icon(Icons.schedule),
+    title: Text(t(d, 'businessHours'), style: strong),
+    subtitle: Text(
+      d.tr(
+        '$openDays days open',
+        'በሳምንት $openDays ቀን ክፍት',
+        'Torbanitti guyyaa $openDays banaa',
+      ),
+    ),
+    trailing: const Icon(Icons.chevron_right),
+    onTap: () async {
+      final result = await open<List<String>>(context, Hours(d, hours));
+      if (result != null && mounted) {
+        setState(() => hours = result);
+      }
+    },
+  );
+
+  List<({String title, List<Widget> body})> wizardSteps(
+    Directory d,
+    ColorScheme scheme,
+  ) {
+    final pinTitle = service
+        ? d.tr('Provider location', 'የአገልግሎት ቦታ', 'Bakka tajaajilaa')
+        : t(d, 'shopLocation');
+    final contactTitle = d.tr(
+      'Contact & payments',
+      'መገኛና ክፍያ',
+      'Quunnamtii fi kaffaltii',
+    );
+    final openDays = hours.where((s) => s != 'Closed').length;
+    return [
+      (
+        title: d.tr('Basics', 'መሠረታዊ', 'Bu’uura'),
+        body: [typeToggle(d, scheme), space, nameField(d)],
+      ),
+      (
+        title: service
+            ? d.tr('Service category', 'የአገልግሎት ዘርፍ', 'Ramaddii tajaajilaa')
+            : d.tr('Category', 'ዘርፍ', 'Ramaddii'),
+        body: [categoryField(d), space],
+      ),
+      (
+        title: d.tr('Details', 'ዝርዝሮች', 'Bal’ina'),
+        body: [photoField(d), space, descriptionField(d)],
+      ),
+      if (service) ...[
+        (
+          title: d.tr(
+            'Service details',
+            'የአገልግሎት ዝርዝሮች',
+            'Bal’ina tajaajilaa',
+          ),
+          body: serviceFields(d),
+        ),
+        if (!mobileOnly)
+          (
+            title: d.tr('Location', 'አካባቢ', 'Bakka'),
+            body: [locationFields(d, pinTitle), space],
+          ),
+      ] else ...[
+        (
+          title: d.tr('Location', 'አካባቢ', 'Bakka'),
+          body: [locationFields(d, pinTitle), space],
+        ),
+        (
+          title: d.tr('Menu & hours', 'ዕቃና ሰዓት', 'Meeshaa fi sa’aatii'),
+          body: [
+            ...menuFields(d),
+            hoursTile(d, openDays),
+            space,
+          ],
+        ),
+      ],
+      (
+        title: contactTitle,
+        body: [contactFields(d), space, paymentsSection(d, scheme)],
+      ),
+    ];
+  }
+
+  void next() {
+    FocusScope.of(context).unfocus();
+    if (!form.currentState!.validate()) return;
+    setState(() => step++);
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -1054,6 +1383,15 @@ class _EditorState extends State<Editor> {
         ? d.tr('Provider location', 'የአገልግሎት ቦታ', 'Bakka tajaajilaa')
         : t(d, 'shopLocation');
     final openDays = hours.where((s) => s != 'Closed').length;
+    final wizard = adding
+        ? wizardSteps(d, scheme)
+        : const <({String title, List<Widget> body})>[];
+    final index = adding
+        ? (step < wizard.length ? step : wizard.length - 1)
+        : 0;
+    final percent = adding
+        ? ((index + 1) * 100 / wizard.length).round()
+        : 100;
     Widget heading(String text) => Padding(
       padding: const EdgeInsets.only(top: 6, bottom: 14),
       child: Text(text, style: display(21)),
@@ -1071,324 +1409,95 @@ class _EditorState extends State<Editor> {
         key: form,
         child: Column(
           children: [
+            if (adding)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 680),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          d.tr(
+                            'Step ${index + 1} of ${wizard.length} · $percent% complete',
+                            'ደረጃ ${index + 1} ከ${wizard.length} · $percent% ተጠናቅቋል',
+                            'Tarkaanfii ${index + 1} keessaa ${wizard.length} · $percent% xumurameera',
+                          ),
+                          style: strong.copyWith(fontSize: 13),
+                        ),
+                        const SizedBox(height: 8),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: LinearProgressIndicator(
+                            value: (index + 1) / wizard.length,
+                            minHeight: 8,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             Expanded(
               child: PageList([
-                SegmentedButton<bool>(
-                  showSelectedIcon: false,
-                  style: SegmentedButton.styleFrom(
-                    selectedBackgroundColor: scheme.primary,
-                    selectedForegroundColor: scheme.onPrimary,
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 12,
-                      horizontal: 6,
+                if (adding) ...[
+                  heading(wizard[index].title),
+                  ...wizard[index].body,
+                ] else ...[
+                  typeToggle(d, scheme),
+                  space,
+                  if (widget.proposal != null)
+                    Panel(
+                      Text(
+                        service
+                            ? 'Review the AI draft. Check your service areas, pricing and phone number before saving.'
+                            : 'Review the AI draft. Check the details, map pin and hours before saving.',
+                      ),
                     ),
-                    textStyle: strong.copyWith(fontSize: 13),
+                  heading(
+                    service
+                        ? d.tr(
+                            'Provider details',
+                            'የአገልግሎት ሰጪ መረጃ',
+                            'Odeeffannoo kennituu',
+                          )
+                        : d.tr('Shop details', 'የሱቅ መረጃ', 'Odeeffannoo suuqii'),
                   ),
-                  segments: [
-                    ButtonSegment(
-                      value: false,
-                      label: Text(
-                        d.tr(
-                          'Physical Place / Shop',
-                          'ቦታ / ሱቅ',
-                          'Bakka / Suuqii',
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                    ButtonSegment(
-                      value: true,
-                      label: Text(
-                        d.tr(
-                          'Service Provider',
-                          'አገልግሎት ሰጪ',
-                          'Kennaa tajaajilaa',
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
+                  photoField(d),
+                  space,
+                  nameField(d),
+                  categoryField(d),
+                  space,
+                  descriptionField(d),
+                  if (service) ...serviceFields(d),
+                  if (!mobileOnly) ...[
+                    heading(d.tr('Location', 'አካባቢ', 'Bakka')),
+                    locationFields(d, pinTitle),
+                    space,
                   ],
-                  selected: {service},
-                  onSelectionChanged: (selection) =>
-                      setState(() => service = selection.single),
-                ),
-                space,
-                if (widget.proposal != null) ...[
-                  Panel(
-                    Text(
-                      service
-                          ? 'Review the AI draft. Check your service areas, pricing and phone number before saving.'
-                          : 'Review the AI draft. Check the details, map pin and hours before saving.',
-                    ),
-                  ),
-                ] else if (old == null && !service) ...[
-                  DraftButton(widget.d, draftListing),
-                  space,
-                ],
-                heading(
-                  service
-                      ? d.tr(
-                          'Provider details',
-                          'የአገልግሎት ሰጪ መረጃ',
-                          'Odeeffannoo kennituu',
-                        )
-                      : d.tr('Shop details', 'የሱቅ መረጃ', 'Odeeffannoo suuqii'),
-                ),
-                if (photo.isNotEmpty)
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(18),
-                    child: listingPhoto(photo, height: 160, fit: BoxFit.cover),
-                  ),
-                OutlinedButton.icon(
-                  onPressed: pick,
-                  icon: const Icon(Icons.add_a_photo_outlined),
-                  label: Text(
-                    d.online
-                        ? (photo.isEmpty ? 'Add photo URL' : 'Change photo URL')
-                        : photo.isEmpty
-                        ? d.tr('Add photo', 'ፎቶ ጨምር', 'Suuraa dabali')
-                        : d.tr('Change photo', 'ፎቶ ቀይር', 'Suuraa jijjiiri'),
-                  ),
-                ),
-                space,
-                field(
-                  'Shop name',
-                  draft.name.isEmpty ? old?.name : draft.name,
-                  caption: service
-                      ? d.tr('Provider name', 'የአገልግሎት ሰጪ ስም', 'Maqaa kennituu')
-                      : d.tr('Shop name', 'የሱቁ ስም', 'Maqaa suuqii'),
-                ),
-                if (service)
-                  DropdownButtonFormField<String>(
-                    key: const ValueKey('trade'),
-                    initialValue: trade,
-                    isExpanded: true,
-                    decoration: InputDecoration(
-                      labelText: d.tr(
-                        'Service category',
-                        'የአገልግሎት ዘርፍ',
-                        'Ramaddii tajaajilaa',
-                      ),
-                    ),
-                    items: [
-                      for (final c in serviceCategories)
-                        DropdownMenuItem(
-                          value: c,
-                          child: Text(serviceCategoryLabel(d, c)),
-                        ),
-                    ],
-                    onChanged: (value) => setState(() => trade = value!),
-                  )
-                else
-                  DropdownButtonFormField<String>(
-                    key: ValueKey(category),
-                    initialValue: category,
-                    isExpanded: true,
-                    decoration: InputDecoration(
-                      labelText: d.tr('Category', 'ዘርፍ', 'Ramaddii'),
-                    ),
-                    items: [
-                      for (final c in categories)
-                        DropdownMenuItem(
-                          value: c,
-                          child: Text(switch (c) {
-                            'Coffee' => d.tr(c, 'ቡና', 'Buna'),
-                            'Culture' => d.tr(c, 'ባህል', 'Aadaa'),
-                            'Nature' => d.tr(c, 'ተፈጥሮ', 'Uumama'),
-                            'Dining' => d.tr(c, 'ምግብ ቤት', 'Mana nyaataa'),
-                            'Shopping' => d.tr(c, 'ግብይት', 'Bittaa'),
-                            'Hotel' => d.tr(c, 'ሆቴል', 'Hoteela'),
-                            'Pharmacy' => d.tr(c, 'ፋርማሲ', 'Mana qorichaa'),
-                            'Hardware' => d.tr(
-                              c,
-                              'የግንባታ ዕቃዎች',
-                              'Meeshaalee ijaarsaa',
-                            ),
-                            _ => c,
-                          }),
-                        ),
-                    ],
-                    onChanged: (s) => setState(() {
-                      categoryChosen = true;
-                      category = s!;
-                    }),
-                  ),
-                space,
-                field(
-                  'Description',
-                  draft.description.isEmpty ? old?.about : draft.description,
-                  caption: t(d, 'descriptionLabel'),
-                  lines: 3,
-                ),
-                if (service) ...serviceFields(d),
-                if (!mobileOnly) ...[
-                  heading(d.tr('Location', 'አካባቢ', 'Bakka')),
-                  field(
-                    'Address or landmark',
-                    draft.area.isEmpty
-                        ? (old?.mobileOnly == true ? null : old?.area)
-                        : draft.area,
-                    caption: d.tr(
-                      'Address or landmark',
-                      'አድራሻ ወይም መለያ ቦታ',
-                      'Teessoo ykn mallattoo bakka',
-                    ),
-                  ),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.location_on_outlined),
-                    title: Text(pinTitle, style: strong),
-                    subtitle: Text(
-                      shopPin?.label ??
-                          d.tr(
-                            service ? 'Choose a map pin' : 'Choose a shop pin',
-                            'በካርታ ላይ ቦታ ይምረጡ',
-                            'Kaartaa irratti bakka filadhaa',
-                          ),
-                    ),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () async {
-                      final picked = await open<MapPoint>(
-                        context,
-                        MapPickerPage(
-                          title: pinTitle,
-                          latitude: mapCenter.latitude,
-                          longitude: mapCenter.longitude,
-                        ),
-                      );
-                      if (picked != null && mounted) {
-                        setState(() => shopPin = picked);
-                      }
-                    },
-                  ),
-                  space,
-                ],
-                heading(
-                  d.tr('Contact details', 'የመገኛ መረጃ', 'Odeeffannoo quunnamtii'),
-                ),
-                field(
-                  'Phone',
-                  draft.phone.isEmpty ? old?.phone : draft.phone,
-                  caption: service
-                      ? d.tr('Contact phone', 'የመገኛ ስልክ', 'Bilbila quunnamtii')
-                      : d.tr('Phone', 'ስልክ', 'Bilbila'),
-                  optional: !service && old != null && old!.phone.isEmpty,
-                  prefix: '+251 ',
-                  keyboard: TextInputType.phone,
-                  validate: (value) => d.isPhoneValid(localPhone(value))
-                      ? null
-                      : d.tr(
-                          'Use 9 digits starting with 7 or 9',
-                          'በ7 ወይም በ9 የሚጀምሩ 9 አሃዞችን ያስገቡ',
-                          'Lakkoofsa dijiitii 9 kan 7 ykn 9n jalqabu galchaa',
-                        ),
-                ),
-                field(
-                  'Telegram (optional)',
-                  old?.telegram,
-                  caption: d.tr(
-                    'Telegram (optional)',
-                    'Telegram (አማራጭ)',
-                    'Telegram (dirqama miti)',
-                  ),
-                  optional: true,
-                  prefix: 't.me/',
-                  pattern: RegExp(r'^[a-zA-Z0-9_]+$'),
-                  error: d.tr(
-                    'Enter the username only',
-                    'የተጠቃሚ ስም ብቻ ያስገቡ',
-                    'Maqaa fayyadamaa qofa galchaa',
-                  ),
-                ),
-                field(
-                  'WhatsApp (optional)',
-                  old?.whatsapp,
-                  caption: d.tr(
-                    'WhatsApp (optional)',
-                    'WhatsApp (አማራጭ)',
-                    'WhatsApp (dirqama miti)',
-                  ),
-                  optional: true,
-                  prefix: 'wa.me/',
-                  keyboard: TextInputType.phone,
-                  pattern: RegExp(r'^\d{9,15}$'),
-                  error: d.tr(
-                    'Include the country code, digits only',
-                    'የአገር ኮድ ጨምረው ቁጥር ብቻ ያስገቡ',
-                    'Koodii biyyaa dabalatee lakkoofsa qofa galchaa',
-                  ),
-                ),
-                if (!service) ...[
-                  ...menuFields(d),
                   heading(
                     d.tr(
-                      'Hours and payments',
-                      'የሥራ ሰዓትና ክፍያ',
-                      'Sa’aatii fi kaffaltii',
+                      'Contact details',
+                      'የመገኛ መረጃ',
+                      'Odeeffannoo quunnamtii',
                     ),
                   ),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.schedule),
-                    title: Text(t(d, 'businessHours'), style: strong),
-                    subtitle: Text(
+                  contactFields(d),
+                  if (!service) ...[
+                    ...menuFields(d),
+                    heading(
                       d.tr(
-                        '$openDays days open',
-                        'በሳምንት $openDays ቀን ክፍት',
-                        'Torbanitti guyyaa $openDays banaa',
+                        'Hours and payments',
+                        'የሥራ ሰዓትና ክፍያ',
+                        'Sa’aatii fi kaffaltii',
                       ),
                     ),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () async {
-                      final result = await open<List<String>>(
-                        context,
-                        Hours(d, hours),
-                      );
-                      if (result != null && mounted) {
-                        setState(() => hours = result);
-                      }
-                    },
-                  ),
-                ],
-                const SizedBox(height: 8),
-                Text(
-                  d.tr(
-                    'Accepted payments',
-                    'የሚቀበሏቸው ክፍያዎች',
-                    'Kaffaltii fudhatamu',
-                  ),
-                  style: strong.copyWith(fontSize: 13),
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    for (final p in paymentOptions)
-                      FilterChip(
-                        shape: const StadiumBorder(),
-                        side: BorderSide.none,
-                        showCheckmark: false,
-                        selectedColor: scheme.primary,
-                        labelStyle: strong.copyWith(
-                          fontSize: 12,
-                          color: payments.contains(p)
-                              ? scheme.onPrimary
-                              : scheme.onSurface,
-                        ),
-                        label: Text(
-                          p == 'Cash'
-                              ? d.tr(p, 'ጥሬ ገንዘብ', 'Maallaqa callaa')
-                              : p,
-                        ),
-                        selected: payments.contains(p),
-                        onSelected: (v) => setState(() {
-                          paymentsChosen = true;
-                          v ? payments.add(p) : payments.remove(p);
-                        }),
-                      ),
+                    hoursTile(d, openDays),
+                    space,
                   ],
-                ),
+                  paymentsSection(d, scheme),
+                ],
               ]),
             ),
             SafeArea(
@@ -1397,12 +1506,50 @@ class _EditorState extends State<Editor> {
                 width: double.infinity,
                 constraints: const BoxConstraints(maxWidth: 680),
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-                child: FilledButton(
-                  onPressed: saving ? null : submit,
-                  child: Text(
-                    d.tr('Save listing', 'መዝገቡን አስቀምጥ', 'Galmee kuusi'),
-                  ),
-                ),
+                child: adding
+                    ? Row(
+                        children: [
+                          if (index > 0) ...[
+                            OutlinedButton(
+                              onPressed: saving
+                                  ? null
+                                  : () => setState(() => step = index - 1),
+                              child: Text(
+                                d.tr('Back', 'ወደኋላ', 'Duubatti'),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                          ],
+                          Expanded(
+                            child: FilledButton(
+                              onPressed: saving
+                                  ? null
+                                  : index < wizard.length - 1
+                                  ? next
+                                  : submit,
+                              child: Text(
+                                index < wizard.length - 1
+                                    ? d.tr('Next', 'ቀጣይ', 'Itti aanu')
+                                    : d.tr(
+                                        'Save listing',
+                                        'መዝገቡን አስቀምጥ',
+                                        'Galmee kuusi',
+                                      ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      )
+                    : FilledButton(
+                        onPressed: saving ? null : submit,
+                        child: Text(
+                          d.tr(
+                            'Save listing',
+                            'መዝገቡን አስቀምጥ',
+                            'Galmee kuusi',
+                          ),
+                        ),
+                      ),
               ),
             ),
           ],

@@ -59,10 +59,6 @@ void main() {
       expect(fallback.matches.single.id, 'sebeta-screen');
       expect(fallback.answer, contains('AI is unavailable'));
       await expectLater(
-        app.assistant.draft('notes', const ListingDraft()),
-        throwsA(AiError.unavailable),
-      );
-      await expectLater(
         app.assistant.chat('reviews', shop: app.shops.first, owner: true),
         throwsA(AiError.unavailable),
       );
@@ -139,46 +135,6 @@ void main() {
     expect(requests.last['shops'].single['viewsOnDevice'], 86);
     expect(requests.last['shops'].single['visible'], false);
   });
-
-  test(
-    'draft uses the API and protects existing values and contact numbers',
-    () async {
-      const existing = ListingDraft(
-        name: 'My shop',
-        phone: '911222333',
-        payments: ['Cash'],
-      );
-      response = {
-        'name': 'New name',
-        'description': 'A suggested summary',
-        'category': 'Invalid',
-        'phone': '911888999',
-        'payments': ['Telebirr', 'Bad'],
-      };
-      final draft = await d.assistant.draft('A shop for gifts', existing);
-      expect(requests.single['task'], 'draft');
-      expect(requests.single.containsKey('shops'), isFalse);
-      expect(jsonEncode(requests.single), isNot(contains('911222333')));
-      expect(draft.name, 'My shop');
-      expect(draft.description, 'A suggested summary');
-      expect(draft.category, isEmpty);
-      expect(draft.phone, '911222333');
-      expect(draft.payments, ['Cash']);
-      final sparse = await d.assistant.draft('gifts', const ListingDraft());
-      expect(sparse.phone, isEmpty);
-      expect(sparse.payments, ['Telebirr']);
-      final supplied = await d.assistant.draft(
-        'gifts +251 911 888 999',
-        const ListingDraft(),
-      );
-      expect(supplied.phone, '911888999');
-      response = {'name': 42};
-      await expectLater(
-        d.assistant.draft('notes', existing),
-        throwsA(isA<AiError>()),
-      );
-    },
-  );
 
   test(
     'handles API failures without exposing response bodies or keys',

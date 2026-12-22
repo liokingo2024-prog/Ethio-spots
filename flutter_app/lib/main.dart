@@ -31,7 +31,6 @@ part 'map.dart';
 part 'shop_directions.dart';
 part 'assistant.dart';
 part 'assistant_activity.dart';
-part 'draft_page.dart';
 
 const pine = Color(0xff10523f);
 const gold = Color(0xffedac34);
