@@ -78,15 +78,11 @@ class _ThinkingPanel extends StatelessWidget {
             Row(
               children: [
                 const CircleAvatar(
-                  radius: 16,
+                  radius: 13,
                   backgroundColor: pine,
-                  child: Icon(
-                    Icons.auto_awesome_rounded,
-                    size: 17,
-                    color: gold,
-                  ),
+                  child: _ShopIcon.assistant(size: 14),
                 ),
-                gutter,
+                const SizedBox(width: 10),
                 Flexible(
                   child: Text(
                     activity.isEmpty ? 'Thinking' : 'Preparing a reply',

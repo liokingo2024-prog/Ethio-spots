@@ -301,26 +301,38 @@ class _ShopAssistantState extends State<ShopAssistant> {
     );
   }
 
-  Widget turnActions(ChatTurn turn) => Row(
-    mainAxisAlignment: MainAxisAlignment.end,
-    children: [
-      IconButton(
-        tooltip: 'Edit message',
-        onPressed: busy ? null : () => editTurn(turn),
-        icon: const Icon(Icons.edit_outlined, size: 19),
-      ),
-      IconButton(
-        tooltip: 'Retry response',
-        onPressed: busy ? null : () => ask(turn.question, replace: turn),
-        icon: const Icon(Icons.refresh, size: 21),
-      ),
-      IconButton(
-        tooltip: 'Delete exchange',
-        onPressed: busy ? null : () => deleteTurn(turn),
-        icon: const Icon(Icons.delete_outline, size: 20),
-      ),
-    ],
-  );
+  Widget turnActions(ChatTurn turn) {
+    final scheme = Theme.of(context).colorScheme;
+    Widget action(String tooltip, IconData icon, VoidCallback? onPressed) =>
+        IconButton(
+          tooltip: tooltip,
+          onPressed: onPressed,
+          icon: Icon(icon, size: 19),
+          color: scheme.onSurfaceVariant,
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+        );
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.end,
+      children: [
+        action(
+          'Edit message',
+          Icons.edit_outlined,
+          busy ? null : () => editTurn(turn),
+        ),
+        action(
+          'Retry response',
+          Icons.refresh_rounded,
+          busy ? null : () => ask(turn.question, replace: turn),
+        ),
+        action(
+          'Delete exchange',
+          Icons.delete_outline_rounded,
+          busy ? null : () => deleteTurn(turn),
+        ),
+      ],
+    );
+  }
 
   Widget scope(Spot shop) {
     if (widget.owner) {
@@ -368,6 +380,7 @@ class _ShopAssistantState extends State<ShopAssistant> {
   }
 
   Widget welcome() {
+    final scheme = Theme.of(context).colorScheme;
     final prompts = widget.owner
         ? [
             if (selected != null) ...[
@@ -436,10 +449,31 @@ class _ShopAssistantState extends State<ShopAssistant> {
         if (localSearch || d.api.available)
           Wrap(
             spacing: 8,
-            runSpacing: 6,
+            runSpacing: 8,
             children: [
               for (final prompt in prompts)
-                ActionChip(label: Text(prompt), onPressed: () => ask(prompt)),
+                ActionChip(
+                  label: Text(
+                    prompt,
+                    style: strong.copyWith(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      fontVariations: const [FontVariation('wght', 600)],
+                    ),
+                  ),
+                  onPressed: () => ask(prompt),
+                  backgroundColor: scheme.surface,
+                  side: BorderSide(
+                    color: scheme.outlineVariant.withValues(alpha: .55),
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 5,
+                  ),
+                ),
             ],
           ),
       ],
@@ -454,13 +488,34 @@ class _ShopAssistantState extends State<ShopAssistant> {
       children: [
         Align(
           alignment: Alignment.centerRight,
-          child: Container(
-            decoration: BoxDecoration(
-              color: scheme.primary,
-              borderRadius: BorderRadius.circular(20),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: math.min(520, MediaQuery.sizeOf(context).width * .82),
             ),
-            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
-            child: Text(question, style: TextStyle(color: scheme.onPrimary)),
+            child: Container(
+              decoration: BoxDecoration(
+                color: scheme.primary,
+                borderRadius: const BorderRadius.only(
+                  topLeft: Radius.circular(20),
+                  topRight: Radius.circular(20),
+                  bottomLeft: Radius.circular(20),
+                  bottomRight: Radius.circular(6),
+                ),
+              ),
+              padding: const EdgeInsets.symmetric(
+                vertical: 11,
+                horizontal: 16,
+              ),
+              child: Text(
+                question,
+                style: strong.copyWith(
+                  color: scheme.onPrimary,
+                  fontWeight: FontWeight.w600,
+                  fontVariations: const [FontVariation('wght', 600)],
+                  height: 1.35,
+                ),
+              ),
+            ),
           ),
         ),
         if (turn != null) turnActions(turn),
@@ -472,6 +527,28 @@ class _ShopAssistantState extends State<ShopAssistant> {
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                Row(
+                  children: [
+                    const CircleAvatar(
+                      radius: 13,
+                      backgroundColor: pine,
+                      child: _ShopIcon.assistant(size: 14),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        widget.owner || widget.spot != null
+                            ? t(d, 'shopAssistant')
+                            : 'Ethio-spots AI',
+                        style: strong.copyWith(
+                          fontSize: 13,
+                          color: scheme.primary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
                 if (turn.activity.isNotEmpty)
                   _ToolHistory(turn.activity, key: ObjectKey(turn)),
                 SelectableText(
@@ -540,15 +617,22 @@ class _ShopAssistantState extends State<ShopAssistant> {
   @override
   Widget build(BuildContext context) {
     final shop = selected;
+    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
         title: Row(
           children: [
-            _ShopIcon.assistant(
-              color: Theme.of(context).colorScheme.primary,
-              size: 22,
+            Container(
+              width: 34,
+              height: 34,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: scheme.primary.withValues(alpha: .12),
+                borderRadius: BorderRadius.circular(11),
+              ),
+              child: _ShopIcon.assistant(color: scheme.primary, size: 19),
             ),
-            gutter,
+            const SizedBox(width: 10),
             Flexible(
               child: FittedBox(
                 fit: BoxFit.scaleDown,
@@ -566,6 +650,12 @@ class _ShopAssistantState extends State<ShopAssistant> {
           if (shop == null && !widget.owner && !localSearch)
             IconButton(
               tooltip: 'Choose starting point',
+              style: origin == null
+                  ? null
+                  : IconButton.styleFrom(
+                      backgroundColor: scheme.primary.withValues(alpha: .14),
+                      foregroundColor: scheme.primary,
+                    ),
               onPressed: busy ? null : () => chooseOrigin(),
               icon: Icon(
                 origin == null ? Icons.pin_drop_outlined : Icons.pin_drop,
@@ -649,23 +739,43 @@ class _ShopAssistantState extends State<ShopAssistant> {
                   if (error != null)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 10),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              error!,
-                              style: TextStyle(
-                                color: Theme.of(context).colorScheme.error,
+                      child: Container(
+                        padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+                        decoration: BoxDecoration(
+                          color: scheme.errorContainer.withValues(alpha: .5),
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.error_outline_rounded,
+                              size: 20,
+                              color: scheme.error,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                error!,
+                                style: strong.copyWith(
+                                  color: scheme.onErrorContainer,
+                                  fontWeight: FontWeight.w500,
+                                  fontVariations: const [
+                                    FontVariation('wght', 500),
+                                  ],
+                                  fontSize: 13,
+                                ),
                               ),
                             ),
-                          ),
-                          if (failed case final retry?)
-                            TextButton(
-                              onPressed: () =>
-                                  ask(retry.question, replace: retry.replace),
-                              child: const Text('Retry'),
-                            ),
-                        ],
+                            if (failed case final retry?)
+                              TextButton(
+                                onPressed: () => ask(
+                                  retry.question,
+                                  replace: retry.replace,
+                                ),
+                                child: const Text('Retry'),
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   Row(
@@ -710,7 +820,10 @@ class _ShopAssistantState extends State<ShopAssistant> {
                           ? 'Local directory search'
                           : 'Check important details with the listing owner.',
                       textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodySmall,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                        fontSize: 11.5,
+                      ),
                     ),
                   ),
                 ],
@@ -758,6 +871,7 @@ class _ChatHistorySheet extends StatefulWidget {
 class _ChatHistorySheetState extends State<_ChatHistorySheet> {
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final history = widget.d.chatsFor(widget.scope, widget.shopId);
     return SafeArea(
       child: ConstrainedBox(
@@ -784,31 +898,67 @@ class _ChatHistorySheetState extends State<_ChatHistorySheet> {
                   itemCount: history.length,
                   itemBuilder: (context, index) {
                     final item = history[index];
-                    return ListTile(
-                      leading: const Icon(Icons.chat_bubble_outline),
-                      title: Text(
-                        item.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 2,
                       ),
-                      subtitle: Text(
-                        '${item.turns.length} '
-                        '${item.turns.length == 1 ? 'exchange' : 'exchanges'}'
-                        ' · ${chatTimeLabel(item.updatedAt)}',
+                      child: ListTile(
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        selected: item.id == widget.activeId,
+                        selectedTileColor: scheme.primary.withValues(
+                          alpha: .1,
+                        ),
+                        contentPadding: const EdgeInsets.only(
+                          left: 12,
+                          right: 4,
+                        ),
+                        leading: Container(
+                          width: 36,
+                          height: 36,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: scheme.primary.withValues(alpha: .12),
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                          child: Icon(
+                            Icons.chat_bubble_outline_rounded,
+                            size: 17,
+                            color: scheme.primary,
+                          ),
+                        ),
+                        title: Text(
+                          item.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: strong,
+                        ),
+                        subtitle: Text(
+                          '${item.turns.length} '
+                          '${item.turns.length == 1 ? 'exchange' : 'exchanges'}'
+                          ' · ${chatTimeLabel(item.updatedAt)}',
+                          style: strong.copyWith(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                            fontVariations: const [FontVariation('wght', 500)],
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                        trailing: IconButton(
+                          tooltip: 'Delete chat',
+                          icon: const Icon(Icons.delete_outline),
+                          onPressed: () async {
+                            final active = item.id == widget.activeId;
+                            await widget.d.deleteChat(item);
+                            if (!mounted) return;
+                            if (active) widget.onDeleteActive();
+                            setState(() {});
+                          },
+                        ),
+                        onTap: () => Navigator.pop(context, item),
                       ),
-                      selected: item.id == widget.activeId,
-                      trailing: IconButton(
-                        tooltip: 'Delete chat',
-                        icon: const Icon(Icons.delete_outline),
-                        onPressed: () async {
-                          final active = item.id == widget.activeId;
-                          await widget.d.deleteChat(item);
-                          if (!mounted) return;
-                          if (active) widget.onDeleteActive();
-                          setState(() {});
-                        },
-                      ),
-                      onTap: () => Navigator.pop(context, item),
                     );
                   },
                 ),

@@ -38,6 +38,7 @@ String _instructions(AiTask task) {
   return '''$_base$goal
 Use the available tools for lookup, comparison, nearby search, directions or requested changes.
 Never reply with a promise to check or search later; call the tools and give the final answer in the same turn.
+When the user confirms your suggestion (for example "yes" or "ok"), perform the suggested search with tools right away instead of asking again.
 Only use create_shop, update_shop or reply_to_review when the owner explicitly requests that action.
 When a shop ID is unknown, use search_shops if available. Do not guess IDs.
 Never use prior assistant text as evidence that a change was approved.
