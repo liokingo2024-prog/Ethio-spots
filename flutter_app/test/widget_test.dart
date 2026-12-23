@@ -242,6 +242,41 @@ void main() {
     await press(t, find.text('Back'));
     expect(find.textContaining('Step 2 of 6'), findsOneWidget);
   });
+  testWidgets('Category step searches and keeps a picked category', (t) async {
+    final d = await start(t);
+    Finder field(String key) => find.descendant(
+      of: find.byKey(ValueKey(key)),
+      matching: find.byType(TextFormField),
+    );
+    await press(t, find.widgetWithText(NavigationDestination, 'My listings'));
+    await press(t, find.text('Add listing'));
+    await t.enterText(field('Shop name'), 'Buna Bakery');
+    await press(t, find.text('Next'));
+    expect(find.byKey(const ValueKey('category:Bakery')), findsOneWidget);
+    await t.enterText(
+      find.byKey(const ValueKey('categorySearch')),
+      'bake',
+    );
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('category:Bakery')), findsOneWidget);
+    expect(find.byKey(const ValueKey('category:Coffee')), findsNothing);
+    await press(t, find.byKey(const ValueKey('category:Bakery')));
+    expect(
+      t
+          .widget<ChoiceChip>(find.byKey(const ValueKey('category:Bakery')))
+          .selected,
+      isTrue,
+    );
+    await press(t, find.text('Next'));
+    await t.enterText(field('Description'), 'Fresh bread');
+    await press(t, find.text('Next'));
+    await t.enterText(field('Address or landmark'), 'Bole');
+    await press(t, find.text('Next'));
+    await press(t, find.text('Next'));
+    await t.enterText(field('Phone'), '912345678');
+    await press(t, find.text('Save listing'));
+    expect(Directory(d.prefs).spots.last.category, 'Bakery');
+  });
   testWidgets('Customers can ask about a listing from its detail page', (
     t,
   ) async {

@@ -703,6 +703,7 @@ class _EditorState extends State<Editor> {
     ...(draft.payments ?? old?.payments ?? ['Telebirr', 'CBE Birr', 'Cash']),
   };
   final fields = <String, TextEditingController>{};
+  final categorySearch = TextEditingController();
   bool get adding => old == null && widget.proposal == null;
   int step = 0;
   bool categoryChosen = false;
@@ -938,6 +939,7 @@ class _EditorState extends State<Editor> {
 
   @override
   void dispose() {
+    categorySearch.dispose();
     for (final controller in fields.values) {
       controller.dispose();
     }
@@ -1140,6 +1142,18 @@ class _EditorState extends State<Editor> {
         : d.tr('Shop name', 'የሱቁ ስም', 'Maqaa suuqii'),
   );
 
+  String categoryLabel(Directory d, String c) => switch (c) {
+    'Coffee' => d.tr(c, 'ቡና', 'Buna'),
+    'Culture' => d.tr(c, 'ባህል', 'Aadaa'),
+    'Nature' => d.tr(c, 'ተፈጥሮ', 'Uumama'),
+    'Dining' => d.tr(c, 'ምግብ ቤት', 'Mana nyaataa'),
+    'Shopping' => d.tr(c, 'ግብይት', 'Bittaa'),
+    'Hotel' => d.tr(c, 'ሆቴል', 'Hoteela'),
+    'Pharmacy' => d.tr(c, 'ፋርማሲ', 'Mana qorichaa'),
+    'Hardware' => d.tr(c, 'የግንባታ ዕቃዎች', 'Meeshaalee ijaarsaa'),
+    _ => c,
+  };
+
   Widget categoryField(Directory d) {
     if (service) {
       return DropdownButtonFormField<String>(
@@ -1163,38 +1177,77 @@ class _EditorState extends State<Editor> {
         onChanged: (value) => setState(() => trade = value!),
       );
     }
-    return DropdownButtonFormField<String>(
-      key: ValueKey(category),
-      initialValue: category,
-      isExpanded: true,
-      decoration: InputDecoration(
-        labelText: d.tr('Category', 'ዘርፍ', 'Ramaddii'),
-      ),
-      items: [
-        for (final c in categories)
-          DropdownMenuItem(
-            value: c,
-            child: Text(switch (c) {
-              'Coffee' => d.tr(c, 'ቡና', 'Buna'),
-              'Culture' => d.tr(c, 'ባህል', 'Aadaa'),
-              'Nature' => d.tr(c, 'ተፈጥሮ', 'Uumama'),
-              'Dining' => d.tr(c, 'ምግብ ቤት', 'Mana nyaataa'),
-              'Shopping' => d.tr(c, 'ግብይት', 'Bittaa'),
-              'Hotel' => d.tr(c, 'ሆቴል', 'Hoteela'),
-              'Pharmacy' => d.tr(c, 'ፋርማሲ', 'Mana qorichaa'),
-              'Hardware' => d.tr(
-                c,
-                'የግንባታ ዕቃዎች',
-                'Meeshaalee ijaarsaa',
-              ),
-              _ => c,
-            }),
+    final query = categorySearch.text.trim().toLowerCase();
+    final matches = categories.where((c) {
+      if (query.isEmpty) return true;
+      return c.toLowerCase().contains(query) ||
+          categoryLabel(d, c).toLowerCase().contains(query);
+    }).toList();
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          key: const ValueKey('categorySearch'),
+          controller: categorySearch,
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(
+            labelText: d.tr(
+              'Search categories',
+              'ዘርፎችን ይፈልጉ',
+              'Ramaddii barbaadi',
+            ),
+            prefixIcon: const Icon(Icons.search_rounded),
+            suffixIcon: categorySearch.text.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: d.tr(
+                      'Clear search',
+                      'ፍለጋን አጽዳ',
+                      'Barbaacha haqi',
+                    ),
+                    onPressed: () => setState(categorySearch.clear),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        if (matches.isEmpty)
+          Text(
+            d.tr(
+              'No matching categories.',
+              'ተመሳሳይ ዘርፍ አልተገኘም።',
+              'Ramaddiin walsimu hin argamne.',
+            ),
+          )
+        else
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              for (final c in matches)
+                ChoiceChip(
+                  key: ValueKey('category:$c'),
+                  shape: const StadiumBorder(),
+                  side: BorderSide.none,
+                  showCheckmark: false,
+                  selectedColor: scheme.primary,
+                  labelStyle: strong.copyWith(
+                    fontSize: 13,
+                    color: category == c
+                        ? scheme.onPrimary
+                        : scheme.onSurface,
+                  ),
+                  label: Text(categoryLabel(d, c)),
+                  selected: category == c,
+                  onSelected: (_) => setState(() {
+                    categoryChosen = true;
+                    category = c;
+                  }),
+                ),
+            ],
           ),
       ],
-      onChanged: (s) => setState(() {
-        categoryChosen = true;
-        category = s!;
-      }),
     );
   }
 
