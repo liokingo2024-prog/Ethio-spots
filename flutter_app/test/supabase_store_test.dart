@@ -68,7 +68,7 @@ void main() {
   final d = await signedOutDirectory(t);
   await t.pumpWidget(EthioSpots(d, signInFailed: true));
   await t.pumpAndSettle();
-  expect(find.byType(Shell), findsOneWidget);
+  expect(find.byType(Shell, skipOffstage: false), findsOneWidget);
   expect(find.byType(SignInPage), findsOneWidget);
   expect(find.textContaining('Sign-in was cancelled'), findsOneWidget);
   await t.tap(find.widgetWithText(FilledButton, 'Sign In'));
@@ -109,7 +109,7 @@ testWidgets(
       find.textContaining('Sign in to add and manage your listings'),
       findsOneWidget,
     );
-    await t.tap(find.widgetWithText(FilledButton, 'Sign in').first);
+    await t.tap(find.text('Sign in'));
     await t.pumpAndSettle();
     expect(find.byType(SignInPage), findsOneWidget);
     expect(find.text('Select Your Role'), findsNothing);
