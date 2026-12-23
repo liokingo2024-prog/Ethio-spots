@@ -156,6 +156,7 @@ testWidgets('Guest sees review form sign-in gate instead of rating form', (
   expect(find.text('Post review'), findsNothing);
   expect(find.text('Shop Owner'), findsNothing);
 });
+}
 
 Future<Directory> signedOutDirectory(WidgetTester t) async {
   final client = (await t.runAsync(
