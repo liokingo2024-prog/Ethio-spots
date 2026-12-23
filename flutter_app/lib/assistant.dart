@@ -43,6 +43,7 @@ class _ShopAssistantState extends State<ShopAssistant> {
     chat =
         d.latestChat(chatScope, scopeShopId) ??
         d.newChat(chatScope, scopeShopId);
+    if (chat.turns.isNotEmpty) scrollToLatest(animate: false);
   }
 
   @override
@@ -65,14 +66,15 @@ class _ShopAssistantState extends State<ShopAssistant> {
   MapPoint? origin;
   ({String question, ChatTurn? replace})? failed;
 
-  void scrollToLatest() {
+  void scrollToLatest({bool animate = true}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !scroll.hasClients) return;
-      if (MediaQuery.disableAnimationsOf(context)) {
-        scroll.jumpTo(0);
+      final bottom = scroll.position.maxScrollExtent;
+      if (!animate || MediaQuery.disableAnimationsOf(context)) {
+        scroll.jumpTo(bottom);
       } else {
         scroll.animateTo(
-          0,
+          bottom,
           duration: const Duration(milliseconds: 220),
           curve: Curves.easeOutCubic,
         );
@@ -94,7 +96,7 @@ class _ShopAssistantState extends State<ShopAssistant> {
       failed = null;
       if (replace == null) input.clear();
     });
-    if (scroll.hasClients && replace == null) scroll.jumpTo(0);
+    if (replace == null) scrollToLatest(animate: false);
     try {
       final turn = await d.assistant.chat(
         question,
@@ -103,7 +105,12 @@ class _ShopAssistantState extends State<ShopAssistant> {
         origin: origin,
         history: history,
         onActivity: (step) {
-          if (mounted) setState(() => activity.add(step));
+          if (!mounted) return;
+          final nearBottom =
+              !scroll.hasClients ||
+              scroll.position.maxScrollExtent - scroll.position.pixels < 120;
+          setState(() => activity.add(step));
+          if (adding && nearBottom) scrollToLatest(animate: false);
         },
       );
       if (replace == null) {
@@ -202,7 +209,7 @@ class _ShopAssistantState extends State<ShopAssistant> {
       failed = null;
       error = null;
     });
-    scrollToLatest();
+    scrollToLatest(animate: false);
   }
 
   Future<String?> editText(
@@ -719,17 +726,14 @@ class _ShopAssistantState extends State<ShopAssistant> {
                             controller: scroll,
                             thumbVisibility: true,
                             interactive: true,
-                            thickness: 6,
+                            thickness: 7,
                             radius: const Radius.circular(8),
                             child: ListView.builder(
                               controller: scroll,
-                              reverse: true,
                               keyboardDismissBehavior:
                                   ScrollViewKeyboardDismissBehavior.onDrag,
-                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              padding: const EdgeInsets.fromLTRB(0, 14, 16, 14),
                               itemCount: turns.length + (adding ? 1 : 0),
-                              // Keep a loaded route with its exchange when new
-                              // questions shift the reverse list by one row.
                               findChildIndexCallback: (key) {
                                 if (key is! ObjectKey) return null;
                                 final index = turns.indexOf(
@@ -738,20 +742,13 @@ class _ShopAssistantState extends State<ShopAssistant> {
                                 if (index < 0 || turns[index] == replacing) {
                                   return null;
                                 }
-                                return turns.length -
-                                    1 -
-                                    index +
-                                    (adding ? 1 : 0);
+                                return index;
                               },
                               itemBuilder: (context, i) {
-                                if (adding && i == 0) {
+                                if (adding && i == turns.length) {
                                   return exchange(pending!, null);
                                 }
-                                final turn =
-                                    turns[turns.length -
-                                        1 -
-                                        i +
-                                        (adding ? 1 : 0)];
+                                final turn = turns[i];
                                 if (turn == replacing) {
                                   return exchange(pending!, null);
                                 }

@@ -131,27 +131,47 @@ void main() {
       });
       await submit(t, 'First');
       await submit(t, 'Second');
-      await tap(t, find.byTooltip('Edit message').first);
+      await tap(t, find.byTooltip('Edit message').last);
       await t.enterText(find.byType(TextFormField), 'Changed');
       await tap(t, find.text('Send'));
       expect(requests.last['question'], 'Changed');
       expect(requests.last['history'].single['question'], 'First');
       expect(find.text('Second'), findsNothing);
       expect(find.text('Response 3'), findsOneWidget);
-      await tap(t, find.byTooltip('Retry response').first);
+      await tap(t, find.byTooltip('Retry response').last);
       expect(requests.last['question'], 'Changed');
       expect(requests.last['history'].single['question'], 'First');
       expect(find.text('Response 3'), findsNothing);
       expect(find.text('Response 4'), findsOneWidget);
-      await tap(t, find.byTooltip('Delete exchange').last);
+      await tap(t, find.byTooltip('Delete exchange').first);
       await tap(t, find.text('Cancel'));
       expect(find.text('First'), findsOneWidget);
-      await tap(t, find.byTooltip('Delete exchange').last);
+      await tap(t, find.byTooltip('Delete exchange').first);
       await tap(t, find.text('Delete'));
       await submit(t, 'More');
       expect(requests.last['history'].single['question'], 'Changed');
     },
   );
+
+  testWidgets('a tool call wrapped in the answer text runs as a tool', (
+    t,
+  ) async {
+    await mount(
+      t,
+      (request) => request.containsKey('toolResults')
+          ? {'answer': 'Found coffee'}
+          : {
+              'answer':
+                  '{"toolCalls":[{"name":"search_shops",'
+                  '"arguments":{"query":"coffee"}}],"answer":"","shopIds":[]}',
+            },
+    );
+    await submit(t, 'Find coffee');
+    await t.pumpAndSettle();
+    expect(find.text('Found coffee'), findsOneWidget);
+    expect(find.textContaining('toolCalls'), findsNothing);
+    expect(find.text('1 tool call'), findsOneWidget);
+  });
 
   testWidgets('failed retry preserves the old answer and can be retried', (
     t,

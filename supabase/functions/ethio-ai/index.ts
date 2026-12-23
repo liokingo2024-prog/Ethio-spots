@@ -92,6 +92,68 @@ function providerRequest(
   }
 }
 
+function parseObject(text: string): Record<string, unknown> | null {
+  const cleaned = text
+    .replace(/<think(?:ing)?>[\s\S]*?<\/think(?:ing)?>/gi, "")
+    .replace(/[\u200b-\u200d\ufeff]/g, "")
+    .trim()
+    .replace(/^```(?:json)?\s*|\s*```$/gi, "");
+  for (const candidate of [cleaned, outermostObject(cleaned)]) {
+    if (!candidate) continue;
+    try {
+      const parsed = JSON.parse(candidate);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>;
+      }
+    } catch { /* try the next shape */ }
+  }
+  return null;
+}
+
+function normalizeCall(call: unknown): unknown {
+  if (!call || typeof call !== "object" || Array.isArray(call)) return call;
+  const record = call as Record<string, unknown>;
+  if (typeof record.arguments === "string") {
+    const parsed = parseObject(record.arguments);
+    if (parsed) return { ...record, arguments: parsed };
+  }
+  return record;
+}
+
+function normalizeToolCalls(value: Record<string, unknown>) {
+  const calls = value.toolCalls;
+  if (Array.isArray(calls)) {
+    return { ...value, toolCalls: calls.map(normalizeCall) };
+  }
+  if (typeof calls === "string") {
+    try {
+      const parsed = JSON.parse(calls);
+      if (Array.isArray(parsed)) {
+        return { ...value, toolCalls: parsed.map(normalizeCall) };
+      }
+    } catch { /* leave untouched */ }
+  }
+  return value;
+}
+
+// Some models nest the real reply inside the answer text. Unwrap a few levels.
+function unwrapAnswer(value: Record<string, unknown>) {
+  let current = value;
+  for (let depth = 0; depth < 3; depth++) {
+    const answer = current.answer;
+    if (typeof answer !== "string") break;
+    const trimmed = answer.trim();
+    if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) break;
+    const inner = parseObject(trimmed);
+    if (
+      !inner ||
+      !("toolCalls" in inner || "answer" in inner || "shopIds" in inner)
+    ) break;
+    current = inner;
+  }
+  return normalizeToolCalls(current);
+}
+
 async function readReply(
   provider: Route["provider"],
   response: Response,
@@ -118,18 +180,23 @@ async function readReply(
   if (typeof text !== "string") throw new Error("Invalid model response");
   const cleaned = text
     .replace(/<think(?:ing)?>[\s\S]*?<\/think(?:ing)?>/gi, "")
+    .replace(/[\u200b-\u200d\ufeff]/g, "")
     .trim()
     .replace(/^```(?:json)?\s*|\s*```$/gi, "");
-  for (const candidate of [cleaned, outermostObject(cleaned)]) {
-    if (!candidate) continue;
-    try {
-      const parsed = JSON.parse(candidate);
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-        return { data: parsed, prose: false };
-      }
-    } catch { /* try the next shape */ }
+  const parsed = parseObject(cleaned);
+  if (parsed) {
+    const result = unwrapAnswer(parsed);
+    const calls = result.toolCalls;
+    const answer = result.answer;
+    if (
+      (Array.isArray(calls) && calls.length > 0) ||
+      (typeof answer === "string" && answer.trim())
+    ) {
+      return { data: result, prose: false };
+    }
   }
-  if (allowProseAnswer && cleaned) {
+  // Never surface raw JSON as the chat answer; only genuine prose passes.
+  if (allowProseAnswer && cleaned && !/^[[{]/.test(cleaned)) {
     return { data: { answer: cleaned.slice(0, 4000) }, prose: true };
   }
   throw new Error("Invalid model response");
