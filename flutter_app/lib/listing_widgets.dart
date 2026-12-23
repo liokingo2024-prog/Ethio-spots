@@ -18,7 +18,48 @@ String serviceCategoryLabel(Directory d, String category) => switch (category) {
   'Electrical' => d.tr(category, 'ኤሌክትሪክ', 'Elektirikii'),
   'Mechanic' => d.tr(category, 'መካኒክ', 'Makaanikaa'),
   'Laundry' => d.tr(category, 'ልብስ ማጠብ', 'Miiccaa uffataa'),
-  _ => d.tr('Other service', 'ሌላ አገልግሎት', 'Tajaajila biraa'),
+  'Other service' => d.tr(category, 'ሌላ አገልግሎት', 'Tajaajila biraa'),
+  _ => category,
+};
+
+const _serviceIcons = <String, IconData>{
+  'Cleaning': Icons.cleaning_services,
+  'Painting': Icons.format_paint,
+  'Carpentry': Icons.carpenter,
+  'Masonry': Icons.construction,
+  'Welding': Icons.handyman,
+  'Roofing': Icons.roofing,
+  'Tiling': Icons.grid_on,
+  'AC repair': Icons.ac_unit,
+  'Appliance repair': Icons.kitchen,
+  'Electronics repair': Icons.devices,
+  'Computer repair': Icons.computer,
+  'Generator repair': Icons.power,
+  'Solar installation': Icons.solar_power,
+  'Internet installation': Icons.wifi,
+  'TV mounting': Icons.tv,
+  'Locksmith': Icons.lock,
+  'Glass & Aluminium': Icons.window,
+  'Water tank cleaning': Icons.water_drop,
+  'Borehole drilling': Icons.waves,
+  'Pest control': Icons.pest_control,
+  'Moving & Delivery': Icons.local_shipping,
+  'Car wash': Icons.local_car_wash,
+  'Towing': Icons.local_shipping,
+  'Tire repair': Icons.tire_repair,
+  'Barber': Icons.content_cut,
+  'Hair & Beauty': Icons.spa,
+  'Massage': Icons.spa,
+  'Tailoring': Icons.checkroom,
+  'Catering': Icons.restaurant,
+  'Event decoration': Icons.celebration,
+  'Photography': Icons.photo_camera,
+  'Videography': Icons.videocam,
+  'Tutoring': Icons.school,
+  'Home care': Icons.health_and_safety,
+  'Gardening': Icons.yard,
+  'IT support': Icons.support_agent,
+  'Printing': Icons.print,
 };
 
 String servicePrice(Directory d, Spot s) =>
@@ -90,7 +131,10 @@ class _ServiceImage extends StatelessWidget {
         Icons.local_laundry_service_outlined,
         const Color(0xff47624b),
       ),
-      _ => (Icons.home_repair_service_outlined, pine),
+      _ => (
+        _serviceIcons[category] ?? Icons.home_repair_service_outlined,
+        pine,
+      ),
     };
     return DecoratedBox(
       decoration: BoxDecoration(

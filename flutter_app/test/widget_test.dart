@@ -277,6 +277,49 @@ void main() {
     await press(t, find.text('Save listing'));
     expect(Directory(d.prefs).spots.last.category, 'Bakery');
   });
+  testWidgets('Service category searches and keeps a picked trade', (t) async {
+    final d = await start(t);
+    Finder field(String key) => find.descendant(
+      of: find.byKey(ValueKey(key)),
+      matching: find.byType(TextFormField),
+    );
+    await press(t, find.widgetWithText(NavigationDestination, 'My listings'));
+    await press(t, find.text('Add listing'));
+    await press(t, find.text('Service Provider'));
+    await t.enterText(field('Shop name'), 'Sena Solar');
+    await press(t, find.text('Next'));
+    expect(
+      find.byKey(const ValueKey('category:Solar installation')),
+      findsOneWidget,
+    );
+    await t.enterText(find.byKey(const ValueKey('categorySearch')), 'solar');
+    await t.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('category:Solar installation')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('category:Plumbing')), findsNothing);
+    await press(t, find.byKey(const ValueKey('category:Solar installation')));
+    expect(
+      t
+          .widget<ChoiceChip>(
+            find.byKey(const ValueKey('category:Solar installation')),
+          )
+          .selected,
+      isTrue,
+    );
+    await press(t, find.text('Next'));
+    await t.enterText(field('Description'), 'Solar panels');
+    await press(t, find.text('Next'));
+    await press(t, find.text('Comes to you'));
+    await t.enterText(field('serviceAreas'), 'Bole');
+    await press(t, find.text('Next'));
+    await t.enterText(field('Phone'), '912345678');
+    await press(t, find.text('Save listing'));
+    final saved = Directory(d.prefs).spots.last;
+    expect(saved.isService, isTrue);
+    expect(saved.category, 'Solar installation');
+  });
   testWidgets('Customers can ask about a listing from its detail page', (
     t,
   ) async {

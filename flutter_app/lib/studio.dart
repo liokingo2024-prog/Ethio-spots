@@ -1154,34 +1154,18 @@ class _EditorState extends State<Editor> {
     _ => c,
   };
 
-  Widget categoryField(Directory d) {
-    if (service) {
-      return DropdownButtonFormField<String>(
-        key: const ValueKey('trade'),
-        initialValue: trade,
-        isExpanded: true,
-        decoration: InputDecoration(
-          labelText: d.tr(
-            'Service category',
-            'የአገልግሎት ዘርፍ',
-            'Ramaddii tajaajilaa',
-          ),
-        ),
-        items: [
-          for (final c in serviceCategories)
-            DropdownMenuItem(
-              value: c,
-              child: Text(serviceCategoryLabel(d, c)),
-            ),
-        ],
-        onChanged: (value) => setState(() => trade = value!),
-      );
-    }
+  Widget categoryPicker(
+    Directory d, {
+    required List<String> options,
+    required String selected,
+    required String Function(String) label,
+    required ValueChanged<String> onSelected,
+  }) {
     final query = categorySearch.text.trim().toLowerCase();
-    final matches = categories.where((c) {
+    final matches = options.where((c) {
       if (query.isEmpty) return true;
       return c.toLowerCase().contains(query) ||
-          categoryLabel(d, c).toLowerCase().contains(query);
+          label(c).toLowerCase().contains(query);
     }).toList();
     final scheme = Theme.of(context).colorScheme;
     return Column(
@@ -1234,20 +1218,39 @@ class _EditorState extends State<Editor> {
                   selectedColor: scheme.primary,
                   labelStyle: strong.copyWith(
                     fontSize: 13,
-                    color: category == c
+                    color: selected == c
                         ? scheme.onPrimary
                         : scheme.onSurface,
                   ),
-                  label: Text(categoryLabel(d, c)),
-                  selected: category == c,
-                  onSelected: (_) => setState(() {
-                    categoryChosen = true;
-                    category = c;
-                  }),
+                  label: Text(label(c)),
+                  selected: selected == c,
+                  onSelected: (_) => onSelected(c),
                 ),
             ],
           ),
       ],
+    );
+  }
+
+  Widget categoryField(Directory d) {
+    if (service) {
+      return categoryPicker(
+        d,
+        options: serviceCategories,
+        selected: trade,
+        label: (c) => serviceCategoryLabel(d, c),
+        onSelected: (c) => setState(() => trade = c),
+      );
+    }
+    return categoryPicker(
+      d,
+      options: categories,
+      selected: category,
+      label: (c) => categoryLabel(d, c),
+      onSelected: (c) => setState(() {
+        categoryChosen = true;
+        category = c;
+      }),
     );
   }
 
