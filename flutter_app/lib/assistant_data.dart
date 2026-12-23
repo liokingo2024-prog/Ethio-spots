@@ -1,11 +1,31 @@
 part of 'directory.dart';
 
+class AskShop {
+  AskShop(this.shop, this.message);
+  final Spot shop;
+  String message;
+}
+
+/// Opens the shop's Telegram chat with the question already typed in.
+Uri? telegramMessageUri(Spot shop, String message) {
+  if (shop.telegram.isEmpty) return null;
+  return Uri.https('t.me', shop.telegram, {'text': message});
+}
+
+/// Opens WhatsApp with the question already typed in.
+Uri? whatsAppMessageUri(Spot shop, String message) {
+  final digits = shop.whatsapp.replaceAll(RegExp(r'[^0-9]'), '');
+  if (digits.isEmpty) return null;
+  return Uri.https('wa.me', digits, {'text': message});
+}
+
 class ChatTurn {
   ChatTurn(
     this.question,
     this.answer,
     this.matches, {
     this.proposal,
+    this.ask,
     this.directions = const {},
     this.needsPin = false,
     this.distances = const {},
@@ -14,6 +34,7 @@ class ChatTurn {
   });
   final List<ToolActivity> activity;
   final ChatProposal? proposal;
+  final AskShop? ask;
   final Map<Spot, Spot?> directions;
   final bool needsPin;
   final Map<String, double> distances;
@@ -41,6 +62,7 @@ class ChatTurn {
       'activity': [for (final step in activity) step.toJson()],
     if (applied) 'applied': true,
     if (proposal case final p?) 'proposal': _proposalJson(p),
+    if (ask case final a?) 'ask': _askJson(a),
   };
 
   static ChatTurn? fromStorage(Map<String, dynamic> json, Directory d) {
@@ -107,6 +129,7 @@ class ChatTurn {
       answer,
       matches,
       proposal: _restoreProposal(json['proposal'], d),
+      ask: _restoreAsk(json['ask'], d),
       directions: Map.unmodifiable(directions),
       needsPin: json['needsPin'] == true,
       distances: Map.unmodifiable(distances),
@@ -114,6 +137,21 @@ class ChatTurn {
       applied: json['applied'] == true,
     );
   }
+}
+
+Map<String, Object?> _askJson(AskShop ask) => {
+  'shop': ask.shop.id,
+  'message': ask.message,
+};
+
+AskShop? _restoreAsk(Object? saved, Directory d) {
+  if (saved is! Map) return null;
+  final text = saved['message'];
+  if (text is! String || text.trim().isEmpty) return null;
+  final shop = d.spots
+      .where((s) => s.id == saved['shop'] && s.live && s.hasContact)
+      .firstOrNull;
+  return shop == null ? null : AskShop(shop, text);
 }
 
 Map<String, Object?> _proposalJson(ChatProposal proposal) =>
@@ -218,6 +256,7 @@ class DirectoryAssistant {
       'landmark': s.landmark,
       'description': _clip(s.about, 750),
       'payments': s.payments,
+      'hasContact': s.hasContact,
       if (!s.isService) 'openNow': openNow(s, at: now),
       if (!s.isService && s.hours.length == days.length)
         'hours': Map.fromIterables(days, s.hours),
@@ -365,6 +404,7 @@ class DirectoryAssistant {
       answer.trim(),
       matches,
       proposal: tools.proposal,
+      ask: tools.ask,
       needsPin: tools.needsPin,
       directions: Map.unmodifiable(tools.directions),
       distances: tools.distances,

@@ -184,6 +184,7 @@ class _ActivityRow extends StatelessWidget {
         count == 0 ? 'None found' : '$count found',
       ),
       'get_directions' => (Icons.directions_outlined, 'Directions', 'Ready'),
+      'ask_shop' => (Icons.question_answer_outlined, 'Ask shop', 'Drafted'),
       'create_shop' => (Icons.add_business_outlined, 'New listing', 'Drafted'),
       'update_shop' => (Icons.edit_outlined, 'Listing changes', 'Drafted'),
       'reply_to_review' => (Icons.reply, 'Review reply', 'Drafted'),

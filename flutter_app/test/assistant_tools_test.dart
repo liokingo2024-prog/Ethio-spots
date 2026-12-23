@@ -217,6 +217,85 @@ void main() {
       expect(round, 3);
     },
   );
+  test('ask_shop drafts a prefilled message and never sends anything', () async {
+    calls = [
+      call('ask_shop', {
+        'shopId': 'bolesook',
+        'message': '  Hello, do you have baby formula in stock?  ',
+      }),
+    ];
+    final turn = await d.assistant.chat(
+      'Ask Bole Sook if they have baby formula',
+    );
+    final ask = turn.ask!;
+    expect(ask.shop.id, 'bolesook');
+    expect(ask.message, 'Hello, do you have baby formula in stock?');
+    expect(results.single['result']['channels'], ['telegram', 'phone']);
+    final telegram = telegramMessageUri(ask.shop, ask.message)!;
+    expect(telegram.host, 't.me');
+    expect(telegram.path, '/boledirectory');
+    expect(telegram.queryParameters['text'], ask.message);
+
+    final saved = turn.toStorageJson();
+    final restored = ChatTurn.fromStorage(saved, d)!;
+    expect(restored.ask!.shop.id, 'bolesook');
+    expect(restored.ask!.message, ask.message);
+    final gone = ChatTurn.fromStorage({
+      ...saved,
+      'ask': {'shop': 'gone', 'message': 'Hi'},
+    }, d)!;
+    expect(gone.ask, isNull);
+  });
+
+  test('ask_shop links and guardrails reject missing contacts and owner', () async {
+    final wa = Spot(
+      'wa',
+      'Wa Shop',
+      'Coffee',
+      'Bole',
+      '',
+      0,
+      whatsapp: '+251 911 000 101',
+    );
+    final uri = whatsAppMessageUri(wa, 'Hi there')!;
+    expect(uri.host, 'wa.me');
+    expect(uri.path, '/251911000101');
+    expect(uri.queryParameters['text'], 'Hi there');
+    expect(telegramMessageUri(wa, 'Hi'), isNull);
+    expect(
+      whatsAppMessageUri(Spot('p', 'P', 'Coffee', 'Bole', '', 0), 'Hi'),
+      isNull,
+    );
+
+    calls = [
+      call('ask_shop', {'shopId': 'entoto', 'message': 'Are you open?'}),
+    ];
+    var turn = await d.assistant.chat('Ask Entoto Park');
+    expect(turn.ask, isNull);
+    expect(results.single['result']['error'], contains('no Telegram'));
+
+    calls = [
+      call('ask_shop', {'shopId': 'bolesook', 'message': '   '}),
+    ];
+    turn = await d.assistant.chat('Ask Bole Sook');
+    expect(turn.ask, isNull);
+    expect(results.single['result']['error'], isNotNull);
+
+    calls = [
+      call('ask_shop', {'shopId': 'bolesook', 'message': 'Hi'}),
+    ];
+    turn = await d.assistant.chat('Ask', shop: d.shops.first);
+    expect(turn.ask, isNull);
+    expect(results.single['result']['error'], isNotNull);
+
+    calls = [
+      call('ask_shop', {'shopId': d.shops.first.id, 'message': 'Hi'}),
+    ];
+    turn = await d.assistant.chat('Ask', shop: d.shops.first, owner: true);
+    expect(turn.ask, isNull);
+    expect(results.single['result']['error'], isNotNull);
+  });
+
   test('recursive tool requests stop after three batches', () async {
     int count = 0;
     final directory = Directory(

@@ -350,6 +350,46 @@ void main() {
     expect(editY, lessThan(t.getTopLeft(panel).dy));
   });
 
+  testWidgets('ask the shop card shows the drafted message and channels', (
+    t,
+  ) async {
+    await mount(
+      t,
+      (request) => request.containsKey('toolResults')
+          ? {'answer': 'I drafted a message for Bole Sook.'}
+          : tool('ask_shop', {
+              'shopId': 'bolesook',
+              'message': 'Hello, do you have baby formula in stock today?',
+            }),
+    );
+    await submit(t, 'Ask Bole Sook if they have baby formula');
+    expect(find.text('I drafted a message for Bole Sook.'), findsOneWidget);
+    expect(
+      find.text('Message to Bole Sook & Pharmacy / ቦሌ ሱቅ'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Hello, do you have baby formula in stock today?'),
+      findsOneWidget,
+    );
+    expect(find.text('Telegram'), findsOneWidget);
+    expect(find.text('WhatsApp'), findsNothing);
+    expect(find.text('Call'), findsOneWidget);
+    expect(find.textContaining('press send there'), findsOneWidget);
+    expect(find.byTooltip('Edit question'), findsOneWidget);
+    expect(find.byTooltip('Copy question'), findsOneWidget);
+    await tap(t, find.byTooltip('Edit question'));
+    await t.enterText(
+      find.byType(TextFormField),
+      'Hello! Do you have baby formula?',
+    );
+    await tap(t, find.text('Update'));
+    expect(find.text('Hello! Do you have baby formula?'), findsOneWidget);
+    await tap(t, find.text('1 tool call'));
+    expect(find.text('Ask shop'), findsOneWidget);
+    expect(find.text('Drafted'), findsOneWidget);
+  });
+
   testWidgets('chat history restores after restart and survives New chat', (
     t,
   ) async {

@@ -274,6 +274,8 @@ class Spot {
   MapPoint? _pin;
   MapPoint? get pin => _pin;
   bool get hasPin => _pin != null;
+  bool get hasContact =>
+      telegram.isNotEmpty || whatsapp.isNotEmpty || phone.isNotEmpty;
   double get latitude => (_pin ?? MapPoint.cityCenter).latitude;
   double get longitude => (_pin ?? MapPoint.cityCenter).longitude;
   final String ownerName;

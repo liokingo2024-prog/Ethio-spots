@@ -101,6 +101,7 @@ class _ShopTools implements AiTools {
   final directions = <Spot, Spot?>{};
   final distances = <String, double>{};
   ChatProposal? proposal;
+  AskShop? ask;
   bool needsPin = false;
 
   @override
@@ -151,6 +152,16 @@ class _ShopTools implements AiTools {
         {..._id, if (task == AiTask.explore) 'fromShopId': _string},
         ['shopId'],
       ),
+      if (task != AiTask.owner)
+        _tool(
+          'ask_shop',
+          'Draft a short message the user can send to a shop on Telegram, '
+              'WhatsApp or by phone. Use when the user wants to ask a shop '
+              'about price, availability, stock, hours or anything else. '
+              'Nothing is sent for them; the user sends the draft themselves.',
+          {..._id, 'message': _string},
+          ['shopId', 'message'],
+        ),
     ],
     if (task == AiTask.owner) ...[
       _tool(
@@ -343,6 +354,30 @@ class _ShopTools implements AiTools {
           'address': s.address,
           'status':
               'Directions card ready. The user can open Google Maps. Preview requires both pins.',
+        };
+      case 'ask_shop':
+        if (ask != null) {
+          throw const AiError('Draft one shop message at a time.');
+        }
+        final s = _shop(args['shopId']);
+        final text = args['message'];
+        if (text is! String || text.trim().isEmpty || text.length > 500) {
+          throw invalid;
+        }
+        if (!s.hasContact) {
+          throw const AiError(
+            'This place has no Telegram, WhatsApp or phone contact saved.',
+          );
+        }
+        ask = AskShop(s, text.trim());
+        return {
+          'status':
+              'Message drafted. The user must review it and send it themselves.',
+          'channels': [
+            if (s.telegram.isNotEmpty) 'telegram',
+            if (s.whatsapp.isNotEmpty) 'whatsapp',
+            if (s.phone.isNotEmpty) 'phone',
+          ],
         };
       case 'create_shop':
       case 'update_shop':
