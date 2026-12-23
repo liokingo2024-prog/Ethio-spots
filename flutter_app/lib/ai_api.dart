@@ -178,10 +178,10 @@ class AiApi {
         throw AiError.unavailable;
       }
       if (response is! Map<String, dynamic>) throw AiError.invalid;
-      final data = _normalizeResponse(response);
-      final calls = data['toolCalls'];
+      final reply = _normalizeResponse(response);
+      final calls = reply['toolCalls'];
       if (calls == null || (calls is List && calls.isEmpty)) {
-        final answer = data['answer'];
+        final answer = reply['answer'];
         if (answer is! String || answer.trim().isEmpty) {
           throw AiError.invalid;
         }
@@ -192,7 +192,7 @@ class AiApi {
             text.contains('"toolCalls"')) {
           throw AiError.invalid;
         }
-        return data;
+        return reply;
       }
       if (calls is! List) throw AiError.invalid;
       if (tools == null || !offerTools || calls.length > 5) {
