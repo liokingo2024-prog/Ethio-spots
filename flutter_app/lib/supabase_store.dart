@@ -94,6 +94,43 @@ class SupabaseStore {
     );
   }
 
+  static const _talkColumns =
+      'id,listing_id,customer_id,listing_name,customer_name,created_at';
+  static const _talkMessageColumns = 'id,talk_id,sender_id,body,created_at';
+
+  static TalkMessage talkMessage(Map<String, dynamic> row) => TalkMessage(
+    id: row['id'] as String,
+    senderId: row['sender_id'] as String,
+    body: row['body'] as String,
+    at: DateTime.parse('${row['created_at']}').millisecondsSinceEpoch,
+  );
+
+  static Talk talk(Map<String, dynamic> row, List<TalkMessage> messages) => Talk(
+    id: row['id'] as String,
+    listingId: row['listing_id'] as String,
+    customerId: row['customer_id'] as String,
+    listingName: row['listing_name'] as String? ?? '',
+    customerName: row['customer_name'] as String? ?? '',
+    createdAt: DateTime.parse('${row['created_at']}').millisecondsSinceEpoch,
+    messages: messages,
+  );
+
+  static List<Talk> talkList(
+    List<Map<String, dynamic>> rows,
+    List<Map<String, dynamic>> messages,
+  ) {
+    final threads = <String, List<TalkMessage>>{};
+    for (final row in messages) {
+      final talkId = row['talk_id'];
+      if (talkId is! String) continue;
+      (threads[talkId] ??= []).add(talkMessage(row));
+    }
+    return [
+      for (final row in rows)
+        talk(row, threads[row['id']] ?? const <TalkMessage>[]),
+    ];
+  }
+
   Future<List<Map<String, dynamic>>> _pages(
     Future<List<Map<String, dynamic>>> Function(int, int) fetch,
   ) async {
@@ -133,6 +170,16 @@ class SupabaseStore {
             .maybeSingle();
       }
       return row;
+    }
+
+    Future<(List<Talk>, bool)> fetchTalks() async {
+      if (id == null) return (const <Talk>[], false);
+      try {
+        return (await loadTalks(), false);
+      } catch (_) {
+        // A missing or failed talks query must not block the directory.
+        return (const <Talk>[], true);
+      }
     }
 
     final results = await Future.wait<Object?>([
@@ -183,6 +230,7 @@ class SupabaseStore {
         )
       else
         emptyRows(),
+      fetchTalks(),
     ]);
     final profile = results[0] as Map<String, dynamic>?;
     final listingRows = results[1]! as List<Map<String, dynamic>>;
@@ -190,6 +238,7 @@ class SupabaseStore {
     final bookmarkRows = results[3]! as List<Map<String, dynamic>>;
     final activityRows = results[4]! as List<Map<String, dynamic>>;
     final voteRows = results[5]! as List<Map<String, dynamic>>;
+    final talkResult = results[6]! as (List<Talk>, bool);
     final spots = [
       for (final row in listingRows) listing(row, id ?? ''),
     ];
@@ -225,8 +274,79 @@ class SupabaseStore {
       d.dark = profile?['dark'] ?? false;
       d.language = profile?['language'] ?? 0;
     }
+    d.talks
+      ..clear()
+      ..addAll(talkResult.$1);
+    d.talksFailed = talkResult.$2;
+    d._sortTalks();
     d.onboarded = true;
     d.loadChats();
+  }
+
+  Future<List<Talk>> loadTalks() async {
+    final rows = await _pages(
+      (a, b) => client
+          .from('ethio_talks')
+          .select(_talkColumns)
+          .order('created_at', ascending: false)
+          .order('id')
+          .range(a, b),
+    );
+    final messages = await _pages(
+      (a, b) => client
+          .from('ethio_talk_messages')
+          .select(_talkMessageColumns)
+          .order('created_at')
+          .order('id')
+          .range(a, b),
+    );
+    return talkList(rows, messages);
+  }
+
+  Future<List<TalkMessage>> talkMessages(String talkId) async {
+    final rows = await _pages(
+      (a, b) => client
+          .from('ethio_talk_messages')
+          .select(_talkMessageColumns)
+          .eq('talk_id', talkId)
+          .order('created_at')
+          .order('id')
+          .range(a, b),
+    );
+    return [for (final row in rows) talkMessage(row)];
+  }
+
+  Future<Talk> startTalk(Spot listing, String name) async {
+    final me = uid;
+    var row = await client
+        .from('ethio_talks')
+        .select(_talkColumns)
+        .eq('listing_id', listing.id)
+        .eq('customer_id', me)
+        .maybeSingle();
+    if (row == null) {
+      row = await client
+          .from('ethio_talks')
+          .insert({
+            'listing_id': listing.id,
+            'customer_id': me,
+            'listing_name': listing.name,
+            'customer_name': name,
+          })
+          .select(_talkColumns)
+          .single();
+    }
+    return talk(row, await talkMessages(row['id'] as String));
+  }
+
+  Future<TalkMessage> addTalkMessage(Talk talk, String body) async {
+    final me = uid;
+    final row = await client
+        .from('ethio_talk_messages')
+        .insert({'talk_id': talk.id, 'sender_id': me, 'body': body})
+        .select(_talkMessageColumns)
+        .single();
+    return talkMessage(row);
   }
 
   Future<void> saveProfile(Directory d) async {

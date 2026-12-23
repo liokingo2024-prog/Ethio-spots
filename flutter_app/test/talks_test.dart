@@ -1,0 +1,169 @@
+import 'package:ethio_spots/directory.dart';
+import 'package:ethio_spots/main.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  test('openTalk reuses the thread for the same listing', () async {
+    SharedPreferences.setMockInitialValues({});
+    final d = Directory(await SharedPreferences.getInstance());
+    final entoto = d.spots.firstWhere((s) => s.id == 'entoto');
+    final tomoca = d.spots.firstWhere((s) => s.id == 'tomoca');
+
+    final first = (await d.openTalk(entoto))!;
+    final again = (await d.openTalk(entoto))!;
+    expect(again.id, first.id);
+    expect(d.talks, hasLength(1));
+
+    final second = (await d.openTalk(tomoca))!;
+    expect(second.id, isNot(first.id));
+    expect(d.talks, hasLength(2));
+    expect(second.listingName, 'Tomoca Coffee');
+  });
+
+  test('talk messages ignore blanks, persist offline and clear on sign out', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final d = Directory(prefs);
+    final tomoca = d.spots.firstWhere((s) => s.id == 'tomoca');
+    final talk = (await d.openTalk(tomoca))!;
+
+    expect(await d.sendTalkMessage(talk, '   '), isFalse);
+    expect(talk.messages, isEmpty);
+    expect(await d.sendTalkMessage(talk, '  Do you have macchiato?  '), isTrue);
+    expect(talk.messages.single.body, 'Do you have macchiato?');
+    expect(talk.messages.single.senderId, 'local');
+    expect(talk.lastMessage?.body, 'Do you have macchiato?');
+
+    final reloaded = Directory(prefs);
+    expect(reloaded.talks, hasLength(1));
+    expect(reloaded.talks.single.listingName, 'Tomoca Coffee');
+    expect(
+      reloaded.talks.single.messages.single.body,
+      'Do you have macchiato?',
+    );
+
+    await reloaded.signOut();
+    expect(reloaded.talks, isEmpty);
+    expect(Directory(prefs).talks, isEmpty);
+  });
+
+  testWidgets('Talk on details opens a chat and reuses the same thread', (
+    t,
+  ) async {
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final d = Directory(prefs);
+    final entoto = d.spots.firstWhere((s) => s.id == 'entoto');
+    await t.pumpWidget(MaterialApp(home: Details(d, entoto)));
+    await t.pumpAndSettle();
+
+    expect(find.text('Ask about this spot'), findsNothing);
+    await t.tap(find.text('Talk'));
+    await t.pumpAndSettle();
+    expect(find.byType(TalkPage), findsOneWidget);
+    expect(find.text('No messages yet'), findsOneWidget);
+    expect(d.talks, hasLength(1));
+
+    await t.enterText(find.byType(TextField), 'Hello, when do you close?');
+    await t.tap(find.byTooltip('Send message'));
+    await t.pumpAndSettle();
+    expect(find.text('Hello, when do you close?'), findsOneWidget);
+    expect(find.text('No messages yet'), findsNothing);
+
+    await t.pageBack();
+    await t.pumpAndSettle();
+    await t.tap(find.text('Talk'));
+    await t.pumpAndSettle();
+    expect(find.byType(TalkPage), findsOneWidget);
+    expect(find.text('Hello, when do you close?'), findsOneWidget);
+    expect(d.talks, hasLength(1));
+  });
+
+  testWidgets('Talks tab lists conversations and opens the chat', (t) async {
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    final d = Directory(await SharedPreferences.getInstance());
+    final tomoca = d.spots.firstWhere((s) => s.id == 'tomoca');
+    final entoto = d.spots.firstWhere((s) => s.id == 'entoto');
+    final talk = (await d.openTalk(tomoca))!;
+    await d.sendTalkMessage(talk, 'Do you have macchiato?');
+    await d.openTalk(entoto);
+
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: Talks(d))));
+    await t.pumpAndSettle();
+    expect(find.text('Tomoca Coffee'), findsOneWidget);
+    expect(find.text('Entoto Park'), findsOneWidget);
+    expect(find.textContaining('You: Do you have macchiato?'), findsOneWidget);
+    expect(find.text('Say hello'), findsOneWidget);
+
+    await t.tap(find.text('Tomoca Coffee'));
+    await t.pumpAndSettle();
+    expect(find.byType(TalkPage), findsOneWidget);
+    expect(find.text('Do you have macchiato?'), findsOneWidget);
+    expect(find.text('Coffee · Piazza'), findsOneWidget);
+  });
+
+  testWidgets('Empty Talks tab explains how to start a chat', (t) async {
+    SharedPreferences.setMockInitialValues({});
+    final d = Directory(await SharedPreferences.getInstance());
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: Talks(d))));
+    await t.pumpAndSettle();
+    expect(find.text('No talks yet'), findsOneWidget);
+    expect(find.textContaining('tap Talk'), findsOneWidget);
+  });
+
+  testWidgets('Owners see incoming talks and can reply', (t) async {
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    final d = Directory(await SharedPreferences.getInstance());
+    final talk = Talk(
+      id: 'talk-1',
+      listingId: 'habesha',
+      customerId: 'customer-1',
+      listingName: 'Habesha Excellence',
+      customerName: 'Almaz Tesfaye',
+      createdAt: 1000,
+      messages: [
+        TalkMessage(
+          id: 'm1',
+          senderId: 'customer-1',
+          body: 'Do you have vegan options?',
+          at: 2000,
+        ),
+      ],
+    );
+    d.talks.add(talk);
+
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: Talks(d))));
+    await t.pumpAndSettle();
+    expect(find.text('Almaz Tesfaye'), findsOneWidget);
+    expect(
+      find.textContaining('Habesha Excellence · Do you have vegan options?'),
+      findsOneWidget,
+    );
+
+    await t.tap(find.text('Almaz Tesfaye'));
+    await t.pumpAndSettle();
+    expect(find.byType(TalkPage), findsOneWidget);
+    expect(find.text('Habesha Excellence'), findsOneWidget);
+
+    await t.enterText(find.byType(TextField), 'Yes, the misir wot is vegan.');
+    await t.tap(find.byTooltip('Send message'));
+    await t.pumpAndSettle();
+    expect(find.text('Yes, the misir wot is vegan.'), findsOneWidget);
+    expect(talk.messages, hasLength(2));
+    expect(talk.messages.last.senderId, 'local');
+  });
+}

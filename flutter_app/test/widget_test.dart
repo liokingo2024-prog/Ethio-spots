@@ -320,22 +320,25 @@ void main() {
     expect(saved.isService, isTrue);
     expect(saved.category, 'Solar installation');
   });
-  testWidgets('Customers can ask about a listing from its detail page', (
-    t,
-  ) async {
-    await start(
-      t,
-      api: fakeApi((payload) {
-        expect(payload['task'], 'shop');
-        expect(payload['shops'].single['id'], 'entoto');
-        return {'answer': '08:00–18:00 daily.'};
-      }),
-    );
+  testWidgets('Talk button on a listing starts a chat in Talks', (t) async {
+    final d = await start(t);
     await press(t, find.text('Entoto Park'));
-    await t.tap(find.text('Ask about this spot'));
+    expect(find.text('Ask about this spot'), findsNothing);
+    await press(t, find.text('Talk'));
+    expect(find.byType(TalkPage), findsOneWidget);
+    expect(find.text('No messages yet'), findsOneWidget);
+    await t.enterText(find.byType(TextField), 'Hello, when do you close?');
+    await press(t, find.byTooltip('Send message'));
+    expect(find.text('Hello, when do you close?'), findsOneWidget);
+    expect(find.text('No messages yet'), findsNothing);
+    await t.pageBack();
     await t.pumpAndSettle();
-    await press(t, find.text('Opening hours'));
-    expect(find.textContaining('08:00–18:00'), findsOneWidget);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    await press(t, find.widgetWithText(NavigationDestination, 'Talks'));
+    expect(find.text('Entoto Park'), findsOneWidget);
+    expect(find.textContaining('Hello, when do you close?'), findsOneWidget);
+    expect(Directory(d.prefs).talks, hasLength(1));
   });
   testWidgets('Owner can switch assistant context, including hidden listings', (
     t,
@@ -662,7 +665,7 @@ void main() {
       expect(find.text('Explore Ethiopia'), findsOneWidget);
       expect(find.text('Addis Ababa'), findsNothing);
       await press(t, find.byTooltip('Open menu'));
-      for (final name in ['Explore', 'Saved', 'My listings', 'Profile']) {
+      for (final name in ['Explore', 'Talks', 'Saved', 'My listings', 'Profile']) {
         expect(find.widgetWithText(ListTile, name), findsOneWidget);
       }
       expect(
@@ -672,7 +675,7 @@ void main() {
       await press(t, find.widgetWithText(ListTile, 'Saved'));
       expect(
         t.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
-        1,
+        2,
       );
       expect(find.text('No spots saved yet'), findsOneWidget);
       await press(t, find.byTooltip('Open menu'));
@@ -683,7 +686,7 @@ void main() {
       await press(t, find.widgetWithText(ListTile, 'Profile'));
       expect(
         t.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
-        3,
+        4,
       );
     },
   );

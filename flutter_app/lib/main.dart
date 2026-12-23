@@ -1,4 +1,4 @@
-import 'dart:async' show TimeoutException, StreamSubscription;
+import 'dart:async' show TimeoutException, StreamSubscription, Timer;
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
@@ -22,6 +22,7 @@ part 'supabase_auth.dart';
 part 'i18n.dart';
 part 'discovery.dart';
 part 'details.dart';
+part 'talk_page.dart';
 part 'studio.dart';
 part 'listing_widgets.dart';
 part 'workspace.dart';
@@ -265,7 +266,7 @@ class _ShellState extends State<Shell> {
   @override
   void initState() {
     super.initState();
-    index = widget.data.landingTab.clamp(0, 3);
+    index = widget.data.landingTab.clamp(0, 4);
     widget.data.landingTab = 0;
     if (widget.signInFailed && widget.data.store != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -302,6 +303,7 @@ class _ShellState extends State<Shell> {
             index: index,
             children: [
               Discover(d),
+              Talks(d),
               Collection(d, () => select(0)),
               MyListings(d),
               Settings(d),

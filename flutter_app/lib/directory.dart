@@ -19,6 +19,7 @@ part 'listing.dart';
 part 'assistant_data.dart';
 part 'assistant_tools.dart';
 part 'chat_history.dart';
+part 'talks.dart';
 
 const categories = [
   'Coffee',
@@ -770,6 +771,175 @@ class Directory extends ChangeNotifier {
     }
   }
 
+  final talks = <Talk>[];
+  bool talksFailed = false;
+  bool loadingTalks = false;
+
+  String get myId => online ? (store?.userId ?? '') : 'local';
+
+  String get _talkStorageKey {
+    final account = online ? store?.userId : null;
+    return account == null ? 'talks.v1' : 'talks.v1:$account';
+  }
+
+  void loadTalks() {
+    talks.clear();
+    talksFailed = false;
+    if (online) return;
+    final raw = prefs.getString(_talkStorageKey);
+    if (raw == null) return;
+    try {
+      final data = jsonDecode(raw);
+      final saved = data is Map ? data['talks'] : null;
+      if (saved is! List) return;
+      for (final item in saved) {
+        final talk = Talk.fromStorage(item);
+        if (talk != null) talks.add(talk);
+      }
+      _sortTalks();
+    } on Object {
+      talks.clear();
+    }
+  }
+
+  void _sortTalks() =>
+      talks.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+
+  Talk _mergeTalk(Talk incoming) {
+    final index = talks.indexWhere((t) => t.id == incoming.id);
+    if (index < 0) {
+      talks.add(incoming);
+      return incoming;
+    }
+    final existing = talks[index];
+    existing.messages
+      ..clear()
+      ..addAll(incoming.messages);
+    return existing;
+  }
+
+  Future<void> _writeTalks() async {
+    if (online) return;
+    bool written;
+    try {
+      written = await prefs.setString(
+        _talkStorageKey,
+        jsonEncode({
+          'talks': [for (final talk in talks) talk.toStorageJson()],
+        }),
+      );
+    } on Exception {
+      written = false;
+    }
+    if (!written && !storageError) {
+      storageError = true;
+      notifyListeners();
+    }
+  }
+
+  Future<Talk?> openTalk(Spot listing) async {
+    final db = store;
+    if (db == null) {
+      final existing = talks
+          .where((t) => t.listingId == listing.id && t.customerId == myId)
+          .firstOrNull;
+      if (existing != null) return existing;
+      final talk = Talk(
+        id: const Uuid().v4(),
+        listingId: listing.id,
+        customerId: myId,
+        listingName: listing.name,
+        customerName: profile.trim(),
+        createdAt: DateTime.now().millisecondsSinceEpoch,
+      );
+      talks.add(talk);
+      _sortTalks();
+      await _writeTalks();
+      notifyListeners();
+      return talk;
+    }
+    if (needsSignIn) return null;
+    try {
+      final talk = _mergeTalk(await db.startTalk(listing, profile.trim()));
+      _sortTalks();
+      notifyListeners();
+      return talk;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<bool> sendTalkMessage(Talk talk, String text) async {
+    final body = text.trim();
+    if (body.isEmpty) return false;
+    final db = store;
+    if (db == null) {
+      talk.messages.add(
+        TalkMessage(
+          id: const Uuid().v4(),
+          senderId: myId,
+          body: body,
+          at: DateTime.now().millisecondsSinceEpoch,
+        ),
+      );
+      _sortTalks();
+      await _writeTalks();
+      notifyListeners();
+      return true;
+    }
+    if (needsSignIn) return false;
+    try {
+      talk.messages.add(await db.addTalkMessage(talk, body));
+      _sortTalks();
+      notifyListeners();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> refreshTalk(Talk talk) async {
+    final db = store;
+    if (db == null || needsSignIn) return;
+    try {
+      final messages = await db.talkMessages(talk.id);
+      final known = {for (final message in talk.messages) message.id};
+      final added = [
+        for (final message in messages)
+          if (!known.contains(message.id)) message,
+      ];
+      if (added.isEmpty) return;
+      talk.messages.addAll(added);
+      talk.messages.sort((a, b) => a.at.compareTo(b.at));
+      _sortTalks();
+      notifyListeners();
+    } catch (_) {
+      // Polling is best effort and keeps the messages already on screen.
+    }
+  }
+
+  Future<void> refreshTalks() async {
+    final db = store;
+    if (db == null || needsSignIn || loadingTalks) return;
+    loadingTalks = true;
+    notifyListeners();
+    try {
+      final fresh = await db.loadTalks();
+      final ids = {for (final talk in fresh) talk.id};
+      talks.removeWhere((talk) => !ids.contains(talk.id));
+      for (final talk in fresh) {
+        _mergeTalk(talk);
+      }
+      talksFailed = false;
+    } catch (_) {
+      talksFailed = true;
+    } finally {
+      loadingTalks = false;
+      _sortTalks();
+      notifyListeners();
+    }
+  }
+
   Directory(this.prefs, {Embeddings? model, AiApi? api, this.store})
     : _model = model,
       api = api ?? AiApi(invokeEdge: store?.invokeAi) {
@@ -781,6 +951,7 @@ class Directory extends ChangeNotifier {
       _loadLocal();
     }
     loadChats();
+    loadTalks();
   }
 
   bool get needsSignIn => online && store?.userId == null;
@@ -845,6 +1016,12 @@ class Directory extends ChangeNotifier {
   Iterable<Review> get inbox =>
       reviews.where((r) => shops.any((s) => s.id == r.spot));
   Iterable<Review> forSpot(Spot s) => reviews.where((r) => r.spot == s.id);
+  Spot? listingFor(String id) {
+    for (final s in spots) {
+      if (s.id == id) return s;
+    }
+    return null;
+  }
   double rating(Spot s) {
     final ratings = forSpot(s).map((r) => r.rating.toDouble()).toList();
     if (s.stars > 0) ratings.add(s.stars);
@@ -916,7 +1093,7 @@ class Directory extends ChangeNotifier {
     accountPhone = phone;
     profile = name;
     return _change('profile', (db) => db.saveProfile(this), () {
-      landingTab = role == 'owner' ? 2 : 0;
+      landingTab = role == 'owner' ? 3 : 0;
       onboarded = true;
     });
   }
@@ -1111,6 +1288,8 @@ class Directory extends ChangeNotifier {
     landingTab = 0;
     chats.clear();
     await prefs.remove(_chatStorageKey);
+    talks.clear();
+    await prefs.remove(_talkStorageKey);
     persist();
   }
 

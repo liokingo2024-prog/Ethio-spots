@@ -40,6 +40,34 @@ class Details extends StatelessWidget {
     launchUri(context, Uri.parse('https://wa.me/$digits'));
   }
 
+  Future<void> _talk(BuildContext context, Spot s) async {
+    if (!ensureSignedIn(
+      context,
+      d,
+      d.tr(
+        'Sign in to talk to shops and services.',
+        'ከሱቆችና አገልግሎቶች ጋር ለመነጋገር ይግቡ።',
+        'Sookii fi tajaajilawwan waliin haasa’uuf seeni.',
+      ),
+    )) {
+      return;
+    }
+    final talk = await d.openTalk(s);
+    if (!context.mounted) return;
+    if (talk == null) {
+      message(
+        context,
+        d.tr(
+          'Could not start the talk. Check your connection and try again.',
+          'ውይይቱን መጀመር አልተቻለም። ግንኙነትዎን ያረጋግጡና እንደገና ይሞክሩ።',
+          'Haasawaa jalqabuu hin danda’amne. Walitti hidhamiinsa keessan mirkaneessaa irra deebi’aa yaalaa.',
+        ),
+      );
+      return;
+    }
+    open(context, TalkPage(d, talk));
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: d,
@@ -52,6 +80,28 @@ class Details extends StatelessWidget {
       return DefaultTabController(
         length: 3,
         child: Scaffold(
+          floatingActionButton: s.owned
+              ? null
+              : FloatingActionButton.extended(
+                  heroTag: null,
+                  tooltip: d.tr(
+                    'Talk to this listing',
+                    'ከዚህ ዝርዝር ጋር ተነጋገር',
+                    'Tarree kana waliin haasa’i',
+                  ),
+                  backgroundColor: pine,
+                  foregroundColor: paper,
+                  elevation: 5,
+                  shape: const StadiumBorder(
+                    side: BorderSide(color: Color(0x40ffffff)),
+                  ),
+                  icon: const Icon(Icons.forum_outlined, size: 22),
+                  label: Text(
+                    d.tr('Talk', 'ተነጋገር', 'Haasa’i'),
+                    style: strong.copyWith(fontSize: 15),
+                  ),
+                  onPressed: () => _talk(context, s),
+                ),
           body: SafeArea(
             child: Center(
               child: ConstrainedBox(
@@ -211,37 +261,6 @@ class Details extends StatelessWidget {
                         Text(
                           s.about,
                           style: const TextStyle(fontSize: 16, height: 1.6),
-                        ),
-                        space,
-                        FilledButton.tonalIcon(
-                          onPressed: () {
-                            if (!ensureSignedIn(
-                              context,
-                              d,
-                              d.tr(
-                                'Sign in to ask AI about this listing.',
-                                'ስለ ዚህ ዝርዝር AI መጠየቅ ለመፈለግ ይግቡ።',
-                                'Waa’ee tarree kanaa AI gaafachuuf seeni.',
-                              ),
-                            )) {
-                              return;
-                            }
-                            open(context, ShopAssistant(d, spot: s));
-                          },
-                          icon: const Icon(Icons.auto_awesome_rounded),
-                          label: Text(
-                            s.isService
-                                ? d.tr(
-                                    'Ask about this service',
-                                    'ስለ አገልግሎቱ ይጠይቁ',
-                                    'Waa’ee tajaajilichaa gaafadhu',
-                                  )
-                                : d.tr(
-                                    'Ask about this spot',
-                                    'ስለ ቦታው ይጠይቁ',
-                                    'Waa’ee bakka kanaa gaafadhu',
-                                  ),
-                          ),
                         ),
                         space,
                         if (!s.isService && s.menu.isNotEmpty)

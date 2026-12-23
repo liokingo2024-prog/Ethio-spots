@@ -9,6 +9,11 @@ List<_Destination> _destinations(Directory d) => [
     selected: Icons.explore_rounded,
   ),
   (
+    name: d.tr('Talks', 'ውይይቶች', 'Haasawaa'),
+    icon: Icons.chat_bubble_outline_rounded,
+    selected: Icons.chat_bubble_rounded,
+  ),
+  (
     name: d.tr('Saved', 'የተቀመጡ', 'Kuufame'),
     icon: Icons.bookmark_border_rounded,
     selected: Icons.bookmark_rounded,
@@ -116,7 +121,7 @@ class _AppDrawer extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final saved = d.spots.where((s) => s.live && d.saved.contains(s.id)).length;
-    final counts = {1: saved, 2: d.shops.length};
+    final counts = {1: d.talks.length, 2: saved, 3: d.shops.length};
     final style = strong.copyWith(fontSize: 15);
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(16),

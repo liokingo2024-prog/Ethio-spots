@@ -61,6 +61,50 @@ void main() {
     expect(mine.listingType, 'place');
   });
 
+  test('talk rows group messages by thread', () {
+    final talks = SupabaseStore.talkList([
+      {
+        'id': 'talk-1',
+        'listing_id': 'list-1',
+        'customer_id': 'cust-1',
+        'listing_name': 'Tomoca Coffee',
+        'customer_name': 'Almaz',
+        'created_at': '2026-12-24T10:00:00Z',
+      },
+    ], [
+      {
+        'id': 'm-1',
+        'talk_id': 'talk-1',
+        'sender_id': 'cust-1',
+        'body': 'Hello',
+        'created_at': '2026-12-24T10:01:00Z',
+      },
+      {
+        'id': 'm-2',
+        'talk_id': 'talk-other',
+        'sender_id': 'cust-2',
+        'body': 'Other thread',
+        'created_at': '2026-12-24T10:02:00Z',
+      },
+    ]);
+    expect(talks, hasLength(1));
+    final talk = talks.single;
+    expect(talk.listingId, 'list-1');
+    expect(talk.customerId, 'cust-1');
+    expect(talk.listingName, 'Tomoca Coffee');
+    expect(talk.customerName, 'Almaz');
+    expect(talk.messages.single.body, 'Hello');
+    expect(talk.messages.single.senderId, 'cust-1');
+    expect(
+      talk.updatedAt,
+      DateTime.parse('2026-12-24T10:01:00Z').millisecondsSinceEpoch,
+    );
+    expect(
+      SupabaseStore.talkList(const [], const []),
+      isEmpty,
+    );
+  });
+
   testWidgets('Cancelled OAuth opens sign-in over the browsable directory', (
   t,
 ) async {
@@ -101,6 +145,15 @@ testWidgets(
     expect(find.text('Select Your Role'), findsNothing);
     await t.pageBack();
     await t.pumpAndSettle();
+
+    // Talks require sign-in.
+    await t.tap(find.widgetWithText(NavigationDestination, 'Talks'));
+    await t.pumpAndSettle();
+    expect(
+      find.text('Sign in to talk to shops and services.'),
+      findsOneWidget,
+    );
+    expect(find.text('No talks yet'), findsNothing);
 
     // Listing management requires sign-in and shows a single Sign in action.
     await t.tap(find.widgetWithText(NavigationDestination, 'My listings'));
