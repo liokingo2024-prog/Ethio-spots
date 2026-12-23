@@ -384,9 +384,11 @@ void main() {
 
   testWidgets('Post a review, then reply as a shop owner', (t) async {
     final d = await start(t);
+    d.profile = 'Haile Negash';
     await press(t, find.widgetWithText(ChoiceChip, 'Dining'));
     await press(t, find.text('Habesha Excellence'));
     await press(t, find.text('Reviews'));
+    expect(find.text('Your name (optional)'), findsNothing);
     await t.tap(find.byTooltip('5 stars'));
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextField).last, 'Fantastic lunch');
@@ -394,6 +396,7 @@ void main() {
     await press(t, find.text('Post review'));
     expect(find.text('Review posted successfully! Thank you.'), findsOneWidget);
     expect(find.text('Fantastic lunch'), findsOneWidget);
+    expect(find.text('Haile Negash'), findsOneWidget);
     await t.tap(find.byTooltip('Back'));
     await t.pumpAndSettle();
     await press(t, find.widgetWithText(NavigationDestination, 'My listings'));

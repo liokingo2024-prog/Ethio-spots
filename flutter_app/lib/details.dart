@@ -629,21 +629,13 @@ class _ReviewSection extends StatefulWidget {
 
 class _ReviewSectionState extends State<_ReviewSection> {
   int stars = 5;
-  final author = TextEditingController();
   final feedback = TextEditingController();
   String photo = '';
   bool posted = false;
   bool posting = false;
 
   @override
-  void initState() {
-    super.initState();
-    author.text = widget.d.profile;
-  }
-
-  @override
   void dispose() {
-    author.dispose();
     feedback.dispose();
     super.dispose();
   }
@@ -808,13 +800,6 @@ class _ReviewSectionState extends State<_ReviewSection> {
                   ],
                 ),
                 space,
-                TextFormField(
-                  controller: author,
-                  decoration: const InputDecoration(
-                    labelText: 'Your name (optional)',
-                  ),
-                ),
-                space,
                 TextField(
                   controller: feedback,
                   onChanged: (_) => setState(() {}),
@@ -908,18 +893,24 @@ class _ReviewSectionState extends State<_ReviewSection> {
                       ? null
                       : () async {
                           setState(() => posting = true);
+                          final email =
+                              d.store?.client.auth.currentUser?.email ?? '';
+                          final name = d.profile.trim().isNotEmpty
+                              ? d.profile.trim()
+                              : email.contains('@')
+                              ? email.split('@').first
+                              : '';
                           final ok = await d.addReview(
                             s.id,
                             stars,
                             feedback.text.trim(),
-                            author.text,
+                            name,
                             photo: photo,
                           );
                           if (!mounted) return;
                           setState(() => posting = false);
                           if (!ok) return;
                           feedback.clear();
-                          author.text = '';
                           setState(() {
                             photo = '';
                             posted = true;
