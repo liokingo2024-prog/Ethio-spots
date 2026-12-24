@@ -146,8 +146,21 @@ class Talks extends StatelessWidget {
               ),
             ),
             if (d.online)
-              IconButton(
+              IconButton.filledTonal(
                 tooltip: d.tr('Refresh talks', 'ውይይቶችን አድስ', 'Haasawa haaromsi'),
+                style: IconButton.styleFrom(
+                  backgroundColor: scheme.primary.withValues(alpha: .1),
+                  foregroundColor: scheme.primary,
+                  disabledBackgroundColor: scheme.primary.withValues(
+                    alpha: .05,
+                  ),
+                  disabledForegroundColor: scheme.primary.withValues(
+                    alpha: .5,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
                 onPressed: d.loadingTalks ? null : () => d.refreshTalks(),
                 icon: d.loadingTalks
                     ? const SizedBox.square(
@@ -214,7 +227,15 @@ class Talks extends StatelessWidget {
             Column(
               children: [
                 space,
-                const Icon(Icons.forum_outlined, size: 48, color: gold),
+                CircleAvatar(
+                  radius: 30,
+                  backgroundColor: scheme.primary.withValues(alpha: .1),
+                  child: Icon(
+                    Icons.forum_outlined,
+                    size: 28,
+                    color: scheme.primary,
+                  ),
+                ),
                 space,
                 Text(
                   d.tr(
@@ -258,15 +279,21 @@ class _TalkTile extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
         color: scheme.surface,
-        borderRadius: BorderRadius.circular(18),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(
+            color: scheme.outlineVariant.withValues(alpha: .35),
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
           borderRadius: BorderRadius.circular(18),
           onTap: () => open(context, TalkPage(d, talk)),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
             child: Row(
               children: [
-                _TalkAvatar(d: d, talk: talk, radius: 25),
+                _TalkAvatar(d: d, talk: talk, radius: 26),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -279,7 +306,7 @@ class _TalkTile extends StatelessWidget {
                               _talkTitle(d, talk),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: strong.copyWith(fontSize: 15),
+                              style: strong.copyWith(fontSize: 15.5),
                             ),
                           ),
                           if (stamp.isNotEmpty) ...[
@@ -305,7 +332,7 @@ class _TalkTile extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 13.5,
-                          height: 1.3,
+                          height: 1.35,
                           color: scheme.onSurfaceVariant,
                         ),
                       ),
@@ -432,54 +459,13 @@ class _TalkPageState extends State<TalkPage> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final canvas = Color.alphaBlend(
+      scheme.primary.withValues(alpha: .05),
+      Theme.of(context).scaffoldBackgroundColor,
+    );
     return Scaffold(
-      appBar: AppBar(
-        titleSpacing: 0,
-        title: ListenableBuilder(
-          listenable: d,
-          builder: (context, _) {
-            final owner = _talkOwner(d, talk);
-            final listing = d.listingFor(talk.listingId);
-            final subtitle = owner
-                ? _talkListingName(d, talk)
-                : listing == null
-                ? talk.listingName
-                : '${listing.category} · ${listing.isService ? listing.locationLabel : listing.area}';
-            return Row(
-              children: [
-                _TalkAvatar(d: d, talk: talk, radius: 19),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        _talkTitle(d, talk),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: strong.copyWith(fontSize: 16),
-                      ),
-                      if (subtitle.isNotEmpty)
-                        Text(
-                          subtitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-            );
-          },
-        ),
-      ),
+      backgroundColor: canvas,
       body: SafeArea(
-        top: false,
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 720),
@@ -487,6 +473,7 @@ class _TalkPageState extends State<TalkPage> {
               listenable: d,
               builder: (context, _) => Column(
                 children: [
+                  _header(context),
                   Expanded(child: _messages(context)),
                   _composer(context),
                 ],
@@ -494,6 +481,60 @@ class _TalkPageState extends State<TalkPage> {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _header(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final owner = _talkOwner(d, talk);
+    final listing = d.listingFor(talk.listingId);
+    final subtitle = owner
+        ? _talkListingName(d, talk)
+        : listing == null
+        ? talk.listingName
+        : '${listing.category} · ${listing.isService ? listing.locationLabel : listing.area}';
+    return Container(
+      padding: const EdgeInsets.fromLTRB(4, 2, 16, 8),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(
+            color: scheme.outlineVariant.withValues(alpha: .3),
+          ),
+        ),
+      ),
+      child: Row(
+        children: [
+          BackButton(color: scheme.onSurface),
+          _TalkAvatar(d: d, talk: talk, radius: 20),
+          const SizedBox(width: 11),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  _talkTitle(d, talk),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: strong.copyWith(fontSize: 16.5),
+                ),
+                if (subtitle.isNotEmpty) ...[
+                  const SizedBox(height: 1),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -558,23 +599,26 @@ class _TalkPageState extends State<TalkPage> {
       }
       entries.add(item);
     }
-    final rows = entries.reversed.toList();
+    final rows = entries.reversed.toList()..add(const _TalkNotice());
     return ListView.builder(
       controller: scroll,
       reverse: true,
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+      padding: const EdgeInsets.fromLTRB(14, 16, 14, 12),
       itemCount: rows.length,
       itemBuilder: (context, index) {
         final entry = rows[index];
         if (entry is String) {
           return Center(
             child: Container(
-              margin: const EdgeInsets.symmetric(vertical: 8),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              margin: const EdgeInsets.symmetric(vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 4),
               decoration: BoxDecoration(
-                color: scheme.primary.withValues(alpha: .08),
-                borderRadius: BorderRadius.circular(14),
+                color: scheme.surface.withValues(alpha: .92),
+                borderRadius: BorderRadius.circular(13),
+                border: Border.all(
+                  color: scheme.outlineVariant.withValues(alpha: .35),
+                ),
               ),
               child: Text(
                 entry,
@@ -583,6 +627,36 @@ class _TalkPageState extends State<TalkPage> {
                   color: scheme.onSurfaceVariant,
                 ),
               ),
+            ),
+          );
+        }
+        if (entry is _TalkNotice) {
+          return Padding(
+            padding: const EdgeInsets.only(top: 8, bottom: 4),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  Icons.lock_outline_rounded,
+                  size: 12,
+                  color: scheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 5),
+                Flexible(
+                  child: Text(
+                    d.tr(
+                      'Only you and this listing can read this chat.',
+                      'ይህን ውይይት እርስዎና ይህ መዝገብ ብቻ ማንበብ ይችላሉ።',
+                      'Haasawa kana isinii fi galmeen kun qofa dubbisuu dandeessu.',
+                    ),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
             ),
           );
         }
@@ -600,14 +674,13 @@ class _TalkPageState extends State<TalkPage> {
     );
     return Container(
       decoration: BoxDecoration(
-        color: scheme.surface,
         border: Border(
           top: BorderSide(
-            color: scheme.outlineVariant.withValues(alpha: .35),
+            color: scheme.outlineVariant.withValues(alpha: .3),
           ),
         ),
       ),
-      padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
@@ -654,6 +727,10 @@ class _TalkPageState extends State<TalkPage> {
   }
 }
 
+class _TalkNotice {
+  const _TalkNotice();
+}
+
 class _TalkBubble extends StatelessWidget {
   final bool mine;
   final TalkMessage message;
@@ -668,30 +745,38 @@ class _TalkBubble extends StatelessWidget {
       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
         constraints: BoxConstraints(
-          maxWidth: MediaQuery.sizeOf(context).width * .78,
+          maxWidth: math.min(520.0, MediaQuery.sizeOf(context).width * .8),
         ),
-        margin: const EdgeInsets.symmetric(vertical: 3),
+        margin: const EdgeInsets.symmetric(vertical: 4),
         padding: const EdgeInsets.fromLTRB(14, 9, 12, 7),
         decoration: BoxDecoration(
           color: mine ? scheme.primary : scheme.surface,
           borderRadius: BorderRadius.only(
-            topLeft: const Radius.circular(18),
-            topRight: const Radius.circular(18),
-            bottomLeft: Radius.circular(mine ? 18 : 4),
-            bottomRight: Radius.circular(mine ? 4 : 18),
+            topLeft: const Radius.circular(20),
+            topRight: const Radius.circular(20),
+            bottomLeft: Radius.circular(mine ? 20 : 5),
+            bottomRight: Radius.circular(mine ? 5 : 20),
           ),
           border: mine
               ? null
               : Border.all(
-                  color: scheme.outlineVariant.withValues(alpha: .45),
+                  color: scheme.outlineVariant.withValues(alpha: .4),
                 ),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xff0b2a20).withValues(
+                alpha: mine ? .12 : .05,
+              ),
+              blurRadius: 10,
+              offset: const Offset(0, 2),
+            ),
+          ],
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
+        child: Row(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            Align(
-              alignment: Alignment.centerLeft,
+            Flexible(
               child: SelectableText(
                 message.body,
                 style: TextStyle(
@@ -702,14 +787,18 @@ class _TalkBubble extends StatelessWidget {
               ),
             ),
             if (clock.isNotEmpty) ...[
-              const SizedBox(height: 3),
-              Text(
-                clock,
-                style: TextStyle(
-                  fontSize: 10.5,
-                  color: mine
-                      ? foreground.withValues(alpha: .75)
-                      : scheme.onSurfaceVariant,
+              const SizedBox(width: 10),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 1),
+                child: Text(
+                  clock,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                    color: mine
+                        ? foreground.withValues(alpha: .72)
+                        : scheme.onSurfaceVariant,
+                  ),
                 ),
               ),
             ],
