@@ -357,10 +357,18 @@ class _TopNavItem extends StatelessWidget {
       duration: const Duration(milliseconds: 220),
       curve: Curves.easeOutCubic,
       decoration: BoxDecoration(
-        color: selected
-            ? scheme.primary.withValues(alpha: .11)
-            : Colors.transparent,
+        color: selected ? scheme.primary : Colors.transparent,
         borderRadius: BorderRadius.circular(13),
+        boxShadow: selected
+            ? [
+                BoxShadow(
+                  color: scheme.primary.withValues(alpha: .32),
+                  blurRadius: 16,
+                  spreadRadius: -6,
+                  offset: const Offset(0, 6),
+                ),
+              ]
+            : const [],
       ),
       child: Material(
         color: Colors.transparent,
@@ -376,14 +384,14 @@ class _TopNavItem extends StatelessWidget {
                 Icon(
                   selected ? destination.selected : destination.icon,
                   size: 20,
-                  color: selected ? scheme.primary : scheme.onSurfaceVariant,
+                  color: selected ? scheme.onPrimary : scheme.onSurfaceVariant,
                 ),
                 const SizedBox(width: 7),
                 Text(
                   destination.name,
                   style: strong.copyWith(
                     fontSize: 13.5,
-                    color: selected ? scheme.primary : scheme.onSurface,
+                    color: selected ? scheme.onPrimary : scheme.onSurface,
                     fontVariations: [
                       FontVariation('wght', selected ? 800 : 600),
                     ],
@@ -398,7 +406,7 @@ class _TopNavItem extends StatelessWidget {
                     ),
                     decoration: BoxDecoration(
                       color: selected
-                          ? scheme.primary
+                          ? scheme.onPrimary.withValues(alpha: .2)
                           : scheme.outlineVariant.withValues(alpha: .45),
                       borderRadius: BorderRadius.circular(20),
                     ),

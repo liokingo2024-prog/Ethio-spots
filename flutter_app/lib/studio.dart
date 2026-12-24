@@ -45,6 +45,7 @@ Widget listingPhoto(
       width: width,
       height: height,
       fit: fit,
+      filterQuality: FilterQuality.medium,
       errorBuilder: (_, _, _) => SizedBox(
         width: width,
         height: height,
@@ -60,6 +61,7 @@ Widget listingPhoto(
     width: width,
     height: height,
     fit: fit,
+    filterQuality: FilterQuality.medium,
   );
 }
 

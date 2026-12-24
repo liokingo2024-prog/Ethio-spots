@@ -142,7 +142,15 @@ class Details extends StatelessWidget {
                         Bookmark(d, s),
                         gutter,
                       ],
-                      flexibleSpace: FlexibleSpaceBar(background: SpotImage(s)),
+                      flexibleSpace: FlexibleSpaceBar(
+                        background: Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(28),
+                            child: SpotImage(s),
+                          ),
+                        ),
+                      ),
                     ),
                     SliverToBoxAdapter(
                       child: Padding(

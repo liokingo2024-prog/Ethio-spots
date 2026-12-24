@@ -10,28 +10,36 @@ class SpotImage extends StatelessWidget {
     }
     if (spot.isService) return _ServiceImage(spot.category);
     if (spot.photo < 0) {
-      return Image.asset('assets/highlands.jpg', fit: BoxFit.cover);
+      return Image.asset(
+        'assets/highlands.jpg',
+        fit: BoxFit.cover,
+        filterQuality: FilterQuality.medium,
+      );
     }
-    // Select a tile from the two-by-two collection of local photos.
+    // Show one of the four photos in the bundled collage whole, so the
+    // 512 px tile keeps its full resolution instead of being cropped smaller.
+    final alignment = Alignment(
+      spot.photo.isEven ? -1 : 1,
+      spot.photo < 2 ? -1 : 1,
+    );
     return ClipRect(
-      child: LayoutBuilder(
-        builder: (context, c) {
-          final size = c.biggest.longestSide;
-          return OverflowBox(
-            maxWidth: size * 2.02,
-            maxHeight: size * 2.02,
-            alignment: Alignment(
-              spot.photo.isEven ? -1 : 1,
-              spot.photo < 2 ? -1 : 1,
-            ),
+      child: FittedBox(
+        fit: BoxFit.cover,
+        clipBehavior: Clip.hardEdge,
+        child: ClipRect(
+          child: Align(
+            alignment: alignment,
+            widthFactor: .5,
+            heightFactor: .5,
             child: Image.asset(
               'assets/places.jpg',
-              width: size * 2.02,
-              height: size * 2.02,
-              fit: BoxFit.cover,
+              width: 1024,
+              height: 1024,
+              fit: BoxFit.fill,
+              filterQuality: FilterQuality.medium,
             ),
-          );
-        },
+          ),
+        ),
       ),
     );
   }
@@ -235,14 +243,47 @@ class _DiscoverState extends State<Discover> {
       alignment: Alignment.centerLeft,
       child: Text(
         d.tr('Explore Ethiopia', 'ኢትዮጵያን ያስሱ', 'Itoophiyaa sakatta’i'),
-        style: display(wide ? 42 : 38),
+        style: display(wide ? 50 : 38),
       ),
     );
     return PageList(width: 1040, floatingButton: _chatButton(context), [
       if (wide) ...[
         Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            Expanded(child: heading),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    d.tr(
+                      'ADDIS ABABA · CITY GUIDE',
+                      'አዲስ አበባ · የከተማ መመሪያ',
+                      'FINFINNEE · QAJEELCHA MAGAALAA',
+                    ),
+                    style: label.copyWith(
+                      color: scheme.primary.withValues(alpha: .8),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  heading,
+                  const SizedBox(height: 10),
+                  Text(
+                    d.tr(
+                      'Handpicked places, tastes and stories from around the capital.',
+                      'በአዲስ አበባ ዙሪያ የተመረጡ ቦታዎች፣ ጣዕሞች እና ታሪኮች።',
+                      'Bakkeewwan, dhandhamoota fi seenaa Finfinnee keessaa filataman.',
+                    ),
+                    style: TextStyle(
+                      fontSize: 15,
+                      height: 1.5,
+                      fontWeight: FontWeight.w500,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
             if (refresh != null) ...[const SizedBox(width: 12), refresh],
           ],
         ),
@@ -269,28 +310,41 @@ class _DiscoverState extends State<Discover> {
         heading,
         space,
       ],
-      TextField(
-        controller: search,
-        onChanged: (_) => setState(() {}),
-        decoration: InputDecoration(
-          hintStyle: TextStyle(
-            color: scheme.onSurfaceVariant,
-            fontSize: 14,
-            fontVariations: const [FontVariation('wght', 500)],
+      DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          boxShadow: [
+            BoxShadow(
+              color: scheme.primary.withValues(alpha: d.dark ? .22 : .12),
+              blurRadius: 28,
+              spreadRadius: -10,
+              offset: const Offset(0, 10),
+            ),
+          ],
+        ),
+        child: TextField(
+          controller: search,
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(
+            hintStyle: TextStyle(
+              color: scheme.onSurfaceVariant,
+              fontSize: 14,
+              fontVariations: const [FontVariation('wght', 500)],
+            ),
+            hintText: d.tr(
+              'Try “coffee in Bole” or “open now”',
+              'ቦታ፣ ምግብ፣ ቡና ይፈልጉ',
+              'Bakka, nyaata, buna barbaadi',
+            ),
+            prefixIcon: const Icon(Icons.search_rounded),
+            suffixIcon: search.text.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: 'Clear search',
+                    icon: const Icon(Icons.close),
+                    onPressed: () => setState(search.clear),
+                  ),
           ),
-          hintText: d.tr(
-            'Try “coffee in Bole” or “open now”',
-            'ቦታ፣ ምግብ፣ ቡና ይፈልጉ',
-            'Bakka, nyaata, buna barbaadi',
-          ),
-          prefixIcon: const Icon(Icons.search_rounded),
-          suffixIcon: search.text.isEmpty
-              ? null
-              : IconButton(
-                  tooltip: 'Clear search',
-                  icon: const Icon(Icons.close),
-                  onPressed: () => setState(search.clear),
-                ),
         ),
       ),
       if (suggestions.isNotEmpty) ...[
@@ -333,10 +387,18 @@ class _DiscoverState extends State<Discover> {
                 padding: const EdgeInsets.only(right: 8),
                 child: ChoiceChip(
                   shape: const StadiumBorder(),
-                  side: BorderSide.none,
+                  side: BorderSide(
+                    color: category == name
+                        ? Colors.transparent
+                        : scheme.outlineVariant.withValues(alpha: .8),
+                  ),
                   showCheckmark: false,
                   backgroundColor: scheme.surface,
                   selectedColor: scheme.primary,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 4,
+                  ),
                   avatar: Icon(
                     name.isEmpty
                         ? Icons.grid_view_rounded
@@ -371,23 +433,49 @@ class _DiscoverState extends State<Discover> {
         space,
       ],
       Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           Expanded(
-            child: Text(
-              featured
-                  ? d.tr(
-                      'Local favorites',
-                      'ተወዳጅ ቦታዎች',
-                      'Bakkeewwan jaallataman',
-                    )
-                  : d.tr(
-                      '${spots.length} results',
-                      '${spots.length} ውጤቶች',
-                      'Bu’aa ${spots.length}',
-                    ),
-              style: display(24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  featured
+                      ? d.tr(
+                          'Local favorites',
+                          'ተወዳጅ ቦታዎች',
+                          'Bakkeewwan jaallataman',
+                        )
+                      : d.tr(
+                          '${spots.length} results',
+                          '${spots.length} ውጤቶች',
+                          'Bu’aa ${spots.length}',
+                        ),
+                  style: display(wide ? 28 : 24),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  featured
+                      ? d.tr(
+                          'Places and services the community keeps coming back to.',
+                          'ማህበረሰቡ ደጋግሞ የሚመለስባቸው ቦታዎች እና አገልግሎቶች።',
+                          'Bakkeewwan fi tajaajiloota hawwiin itti deebi’u.',
+                        )
+                      : d.tr(
+                          'Sorted to match your search.',
+                          'እንደ ፍለጋዎ የተደረደሩ።',
+                          'Barbaacha keessaniin sirreeffaman.',
+                        ),
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
             ),
           ),
+          const SizedBox(width: 12),
           PopupMenuButton<int>(
             tooltip: 'Sort places',
             initialValue: sort,
@@ -397,30 +485,67 @@ class _DiscoverState extends State<Discover> {
               PopupMenuItem(value: 1, child: Text('Highest rated')),
               PopupMenuItem(value: 2, child: Text('Saved only')),
             ],
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.swap_vert, size: 18),
-                const SizedBox(width: 6),
-                Text(
-                  const ['Nearest', 'Top rated', 'Saved only'][sort],
-                  style: strong,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              decoration: BoxDecoration(
+                color: scheme.surface,
+                borderRadius: BorderRadius.circular(30),
+                border: Border.all(
+                  color: scheme.outlineVariant.withValues(alpha: .8),
                 ),
-              ],
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.swap_vert_rounded,
+                    size: 17,
+                    color: scheme.primary,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    const ['Nearest', 'Top rated', 'Saved only'][sort],
+                    style: strong.copyWith(fontSize: 12.5),
+                  ),
+                ],
+              ),
             ),
           ),
         ],
       ),
-      const SizedBox(height: 8),
+      const SizedBox(height: 10),
       if (spots.isEmpty)
-        Center(
-          child: Column(
+        Panel(
+          Column(
             children: [
               space,
-              const Icon(Icons.travel_explore, size: 50),
+              Container(
+                width: 76,
+                height: 76,
+                decoration: BoxDecoration(
+                  color: scheme.primary.withValues(alpha: .08),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.travel_explore_rounded,
+                  size: 36,
+                  color: scheme.primary,
+                ),
+              ),
               space,
               Text('No listings found', style: display(22)),
-              TextButton(
+              const SizedBox(height: 6),
+              Text(
+                d.tr(
+                  'Try another word or clear the filters to see everything.',
+                  'ሌላ ቃል ይሞክሩ ወይም ማጣሪያዎቹን ያጽዱ።',
+                  'Jecha biraa yaali yookaan filtaroota qulqulleessi.',
+                ),
+                textAlign: TextAlign.center,
+                style: TextStyle(color: scheme.onSurfaceVariant),
+              ),
+              space,
+              FilledButton.tonal(
                 onPressed: () => setState(() {
                   search.clear();
                   category = '';
@@ -433,6 +558,40 @@ class _DiscoverState extends State<Discover> {
         )
       else
         SpotGrid(d, spots.skip(featured ? 1 : 0)),
+      const SizedBox(height: 30),
+      Container(height: 1, color: scheme.outlineVariant.withValues(alpha: .6)),
+      const SizedBox(height: 16),
+      Row(
+        children: [
+          const CircleAvatar(
+            radius: 13,
+            backgroundColor: pine,
+            child: Icon(Icons.location_on_rounded, color: gold, size: 16),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            'Ethio-spots',
+            style: display(18).copyWith(color: scheme.primary),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              d.tr(
+                'The community guide to Addis Ababa.',
+                'የአዲስ አበባ የማህበረሰብ መመሪያ።',
+                'Qajeelcha hawaasa Finfinnee.',
+              ),
+              style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          if (wide)
+            Text(
+              '© 2026',
+              style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+            ),
+        ],
+      ),
     ]);
   }
 }
@@ -765,7 +924,6 @@ class _SpotCardState extends State<SpotCard> {
   Widget build(BuildContext context) {
     final d = widget.d;
     final s = widget.s;
-    final hero = widget.hero;
     final rating = d.rating(s);
     return Semantics(
       button: true,
@@ -782,161 +940,390 @@ class _SpotCardState extends State<SpotCard> {
               d.view(s);
               open(context, Details(d, s));
             },
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(hero ? 26 : 18),
-                  child: SizedBox(
-                    height: hero
-                        ? MediaQuery.sizeOf(context).width > 700
-                              ? 320
-                              : 218
-                        : 150,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        AnimatedScale(
-                          scale: hovered ? 1.07 : 1,
-                          duration: const Duration(milliseconds: 520),
-                          curve: Curves.easeOutCubic,
-                          child: SpotImage(s),
-                        ),
-                        if (hero) ...[
-                          const DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: [
-                                  Colors.transparent,
-                                  Color(0x18001711),
-                                  Color(0xe6001711),
-                                ],
-                              ),
-                            ),
-                          ),
-                          Positioned(
-                            left: 18,
-                            top: 18,
-                            child: Container(
-                              decoration: BoxDecoration(
-                                color: gold,
-                                borderRadius: BorderRadius.circular(30),
-                              ),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 7,
-                              ),
-                              child: Text(
-                                'EDITOR’S PICK',
-                                style: label.copyWith(
-                                  color: const Color(0xff192819),
-                                  fontSize: 10,
-                                ),
-                              ),
-                            ),
-                          ),
-                          Positioned(
-                            left: 20,
-                            right: 20,
-                            bottom: 18,
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        s.name,
-                                        style: display(
-                                          32,
-                                        ).copyWith(color: Colors.white),
-                                      ),
-                                      const SizedBox(height: 5),
-                                      Wrap(
-                                        crossAxisAlignment:
-                                            WrapCrossAlignment.center,
-                                        children: [
-                                          Text(
-                                            '${s.area}   ·   ${s.category}   ·  ',
-                                            style: strong.copyWith(
-                                              color: Colors.white,
-                                              fontSize: 13,
-                                            ),
-                                          ),
-                                          const Icon(
-                                            Icons.star_rounded,
-                                            size: 17,
-                                            color: gold,
-                                          ),
-                                          Text(
-                                            rating.toStringAsFixed(1),
-                                            style: strong.copyWith(
-                                              color: Colors.white,
-                                              fontSize: 13,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const CircleAvatar(
-                                  backgroundColor: paper,
-                                  foregroundColor: pine,
-                                  radius: 22,
-                                  child: Icon(Icons.north_east_rounded),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                        Positioned(
-                          top: 6,
-                          right: 6,
-                          child: Bookmark(d, s),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                if (!hero) ...[
-                  const SizedBox(height: 10),
-                  Text(
-                    s.name,
-                    style: strong.copyWith(fontSize: 16),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 4),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          s.locationLabel,
-                          style: const TextStyle(fontSize: 12),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      if (rating > 0) ...[
-                        const Icon(Icons.star_rounded, color: gold, size: 18),
-                        Text(
-                          rating.toStringAsFixed(1),
-                          style: strong.copyWith(fontSize: 12),
-                        ),
-                      ] else
-                        const Text('New', style: strong),
-                    ],
-                  ),
-                ],
-                if (s.isService) _ServiceSummary(d, s),
-              ],
-            ),
+            child: widget.hero
+                ? _hero(context, d, s, rating)
+                : _card(context, d, s, rating),
           ),
         ),
       ),
     );
   }
+
+  Widget _hero(BuildContext context, Directory d, Spot s, double rating) {
+    final wideHero = MediaQuery.sizeOf(context).width >= 760;
+    final categoryIndex = categories.indexOf(s.category);
+    final categoryIcon = categoryIndex < 0
+        ? (s.isService
+              ? _serviceIcons[s.category] ?? Icons.home_repair_service_outlined
+              : Icons.storefront_outlined)
+        : categoryIcons[categoryIndex];
+    final heroPhoto = Stack(
+      fit: StackFit.expand,
+      children: [
+        AnimatedScale(
+          scale: hovered ? 1.06 : 1,
+          duration: const Duration(milliseconds: 520),
+          curve: Curves.easeOutCubic,
+          child: SpotImage(s),
+        ),
+        Positioned(top: 12, right: 12, child: Bookmark(d, s)),
+      ],
+    );
+    final top = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          decoration: BoxDecoration(
+            color: gold,
+            borderRadius: BorderRadius.circular(30),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          child: Text(
+            'EDITOR’S PICK',
+            style: label.copyWith(color: const Color(0xff192819), fontSize: 10),
+          ),
+        ),
+        SizedBox(height: wideHero ? 16 : 12),
+        Text(
+          s.name,
+          style: display(
+            wideHero ? 40 : 30,
+          ).copyWith(color: Colors.white, height: 1.05),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+        if (wideHero) ...[
+          const SizedBox(height: 10),
+          Text(
+            s.about,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: .78),
+              fontSize: 13.5,
+              height: 1.5,
+            ),
+          ),
+        ],
+      ],
+    );
+    final meta = Wrap(
+      spacing: 12,
+      runSpacing: 5,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        _HeroMeta(Icons.place_outlined, s.locationLabel),
+        _HeroMeta(categoryIcon, s.category),
+        _HeroMeta(
+          Icons.star_rounded,
+          rating > 0
+              ? rating.toStringAsFixed(1)
+              : d.tr('New', 'አዲስ', 'Haaraa'),
+          color: gold,
+        ),
+      ],
+    );
+    final cta = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
+      decoration: BoxDecoration(
+        color: paper,
+        borderRadius: BorderRadius.circular(30),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            d.tr('View details', 'ዝርዝሩን ይመልከቱ', 'Bal’ina ilaali'),
+            style: strong.copyWith(color: pine, fontSize: 13),
+          ),
+          const SizedBox(width: 6),
+          const Icon(Icons.arrow_forward_rounded, size: 16, color: pine),
+        ],
+      ),
+    );
+    Widget panel(Widget child) => DecoratedBox(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xff17513f), Color(0xff0b3226)],
+        ),
+      ),
+      child: Stack(
+        children: [
+          Positioned(
+            right: -70,
+            top: -80,
+            child: Container(
+              width: 230,
+              height: 230,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: gold.withValues(alpha: .14),
+              ),
+            ),
+          ),
+          child,
+        ],
+      ),
+    );
+    final shadow = BoxShadow(
+      color: const Color(0xff0c3528).withValues(alpha: .3),
+      blurRadius: 38,
+      spreadRadius: -12,
+      offset: const Offset(0, 20),
+    );
+    if (!wideHero) {
+      return Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(26),
+          boxShadow: [shadow],
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(height: 200, child: heroPhoto),
+            panel(
+              Padding(
+                padding: const EdgeInsets.all(22),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    top,
+                    const SizedBox(height: 12),
+                    meta,
+                    const SizedBox(height: 14),
+                    cta,
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    return Container(
+      height: 340,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(28),
+        boxShadow: [shadow],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            flex: 11,
+            child: panel(
+              Padding(
+                padding: const EdgeInsets.all(28),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    top,
+                    Row(
+                      children: [
+                        Expanded(child: meta),
+                        const SizedBox(width: 12),
+                        cta,
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Expanded(flex: 10, child: heroPhoto),
+        ],
+      ),
+    );
+  }
+
+  Widget _card(BuildContext context, Directory d, Spot s, double rating) {
+    final scheme = Theme.of(context).colorScheme;
+    final categoryIndex = categories.indexOf(s.category);
+    final categoryIcon = categoryIndex < 0
+        ? (s.isService
+              ? _serviceIcons[s.category] ?? Icons.home_repair_service_outlined
+              : Icons.storefront_outlined)
+        : categoryIcons[categoryIndex];
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(
+          color: scheme.outlineVariant.withValues(alpha: .45),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(
+              0xff0c3528,
+            ).withValues(alpha: hovered ? .18 : .08),
+            blurRadius: hovered ? 30 : 18,
+            spreadRadius: -8,
+            offset: Offset(0, hovered ? 16 : 8),
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            height: 152,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                AnimatedScale(
+                  scale: hovered ? 1.07 : 1,
+                  duration: const Duration(milliseconds: 520),
+                  curve: Curves.easeOutCubic,
+                  child: SpotImage(s),
+                ),
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Color(0x40001711),
+                        Color(0x00001711),
+                        Color(0x33001711),
+                      ],
+                      stops: [0, .45, 1],
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 10,
+                  top: 10,
+                  right: 52,
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: paper.withValues(alpha: .92),
+                        borderRadius: BorderRadius.circular(30),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(categoryIcon, size: 13, color: pine),
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              s.category,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: strong.copyWith(
+                                fontSize: 10.5,
+                                color: pine,
+                                letterSpacing: .3,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(top: 8, right: 8, child: Bookmark(d, s)),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  s.name,
+                  style: strong.copyWith(fontSize: 15.5, height: 1.25),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Icon(
+                      Icons.place_outlined,
+                      size: 14,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 3),
+                    Expanded(
+                      child: Text(
+                        s.locationLabel,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    if (rating > 0) ...[
+                      const Icon(Icons.star_rounded, color: gold, size: 16),
+                      const SizedBox(width: 2),
+                      Text(
+                        rating.toStringAsFixed(1),
+                        style: strong.copyWith(fontSize: 12),
+                      ),
+                    ] else
+                      Text(
+                        d.tr('New', 'አዲስ', 'Haaraa'),
+                        style: strong.copyWith(
+                          fontSize: 12,
+                          color: scheme.primary,
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          if (s.isService)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+              child: _ServiceSummary(d, s),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HeroMeta extends StatelessWidget {
+  final IconData icon;
+  final String text;
+  final Color color;
+  const _HeroMeta(this.icon, this.text, {this.color = const Color(0xccffffff)});
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Icon(icon, size: 15, color: color),
+      const SizedBox(width: 5),
+      Text(
+        text,
+        style: strong.copyWith(
+          fontSize: 12.5,
+          color: Colors.white.withValues(alpha: .92),
+        ),
+      ),
+    ],
+  );
 }

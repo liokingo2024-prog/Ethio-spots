@@ -230,20 +230,21 @@ class _BackgroundPainter extends CustomPainter {
         : const LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [Color(0xffeef6ef), Color(0xfffdf7ea)],
+            colors: [Color(0xffe7f3eb), Color(0xfffdf4e2)],
           );
     canvas.drawRect(rect, Paint()..shader = base.createShader(rect));
     final radius = size.longestSide * .8;
     final blobs = dark
         ? [
-            (const Alignment(-.85, -.9), const Color(0xff1f6d53), .5),
-            (const Alignment(.95, -.55), const Color(0xff23526e), .4),
-            (const Alignment(.5, 1.05), const Color(0xff6e5119), .34),
+            (const Alignment(-.85, -.9), const Color(0xff1f6d53), .55),
+            (const Alignment(.95, -.55), const Color(0xff23526e), .45),
+            (const Alignment(.5, 1.05), const Color(0xff6e5119), .38),
           ]
         : [
-            (const Alignment(-.9, -.85), const Color(0xffbfe9d1), .85),
-            (const Alignment(.9, -.65), const Color(0xfffbe0a8), .8),
-            (const Alignment(.35, 1.05), const Color(0xffcde3f7), .65),
+            (const Alignment(-.9, -.85), const Color(0xffa3e0c2), .9),
+            (const Alignment(.92, -.6), const Color(0xfffbd48a), .85),
+            (const Alignment(.35, 1.05), const Color(0xffb7d8f6), .75),
+            (const Alignment(-.8, .95), const Color(0xfff6cfe0), .5),
           ];
     for (final (alignment, color, alpha) in blobs) {
       final center = alignment.withinRect(rect);
