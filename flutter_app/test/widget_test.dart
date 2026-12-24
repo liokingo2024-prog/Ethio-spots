@@ -340,6 +340,32 @@ void main() {
     expect(find.textContaining('Hello, when do you close?'), findsOneWidget);
     expect(Directory(d.prefs).talks, hasLength(1));
   });
+  testWidgets('Shop detail shows only the contacts that were saved', (
+    t,
+  ) async {
+    await start(t);
+    await press(t, find.text('Entoto Park'));
+    expect(find.text('Connect'), findsNothing);
+    expect(find.text('Telegram'), findsNothing);
+    expect(find.text('WhatsApp'), findsNothing);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField), 'Haji');
+    await t.pumpAndSettle();
+    await press(t, find.textContaining('Haji Cafe'));
+    expect(find.text('Connect'), findsOneWidget);
+    expect(find.text('Telegram'), findsNWidgets(2));
+    expect(find.text('WhatsApp'), findsNothing);
+    expect(find.textContaining('Call +251'), findsOneWidget);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField), 'Tomoca');
+    await t.pumpAndSettle();
+    await press(t, find.text('Tomoca Coffee'));
+    expect(find.text('Connect'), findsNothing);
+    expect(find.text('Telegram'), findsNothing);
+    expect(find.text('WhatsApp'), findsNothing);
+  });
   testWidgets('Owner can switch assistant context, including hidden listings', (
     t,
   ) async {

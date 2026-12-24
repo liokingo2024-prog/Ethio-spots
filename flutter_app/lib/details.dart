@@ -23,19 +23,10 @@ class Details extends StatelessWidget {
   void _call(BuildContext context, Spot s) =>
       launchUri(context, Uri.parse('tel:+251${s.phone}'));
 
-  void _telegram(BuildContext context, Spot s) {
-    if (s.telegram.isEmpty) {
-      message(context, 'No Telegram link saved for this place.');
-      return;
-    }
-    launchUri(context, Uri.https('t.me', s.telegram));
-  }
+  void _telegram(BuildContext context, Spot s) =>
+      launchUri(context, Uri.https('t.me', s.telegram));
 
   void _whatsapp(BuildContext context, Spot s) {
-    if (s.whatsapp.isEmpty) {
-      message(context, 'No WhatsApp number saved for this place.');
-      return;
-    }
     final digits = s.whatsapp.replaceAll(RegExp(r'[^0-9]'), '');
     launchUri(context, Uri.parse('https://wa.me/$digits'));
   }
@@ -315,79 +306,98 @@ class Details extends StatelessWidget {
                               ],
                             ),
                           ),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 6,
-                          children: [
-                            if (s.phone.isNotEmpty)
-                              ActionChip(
-                                avatar: const Icon(Icons.call_outlined),
-                                label: Text('+251 ${formatPhone(s.phone)}'),
-                                onPressed: () => _call(context, s),
-                              ),
-                            if (s.telegram.isNotEmpty)
-                              ActionChip(
-                                label: const Text('Telegram'),
-                                onPressed: () => _telegram(context, s),
-                              ),
-                            if (s.whatsapp.isNotEmpty)
-                              ActionChip(
-                                label: const Text('WhatsApp'),
-                                onPressed: () => _whatsapp(context, s),
-                              ),
-                          ],
-                        ),
-                        space,
-                        if (!s.isService)
+                        if (s.phone.isNotEmpty ||
+                            s.telegram.isNotEmpty ||
+                            s.whatsapp.isNotEmpty) ...[
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            children: [
+                              if (s.phone.isNotEmpty)
+                                ActionChip(
+                                  avatar: const Icon(Icons.call_outlined),
+                                  label: Text('+251 ${formatPhone(s.phone)}'),
+                                  onPressed: () => _call(context, s),
+                                ),
+                              if (s.telegram.isNotEmpty)
+                                ActionChip(
+                                  label: const Text('Telegram'),
+                                  onPressed: () => _telegram(context, s),
+                                ),
+                              if (s.whatsapp.isNotEmpty)
+                                ActionChip(
+                                  label: const Text('WhatsApp'),
+                                  onPressed: () => _whatsapp(context, s),
+                                ),
+                            ],
+                          ),
+                          space,
+                        ],
+                        if (!s.isService &&
+                            (s.phone.isNotEmpty ||
+                                s.telegram.isNotEmpty ||
+                                s.whatsapp.isNotEmpty))
                           Panel(
                             Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 Text('Connect', style: display(21)),
                                 space,
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: OutlinedButton.icon(
-                                        style: OutlinedButton.styleFrom(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 8,
+                                if (s.telegram.isNotEmpty ||
+                                    s.whatsapp.isNotEmpty)
+                                  Row(
+                                    children: [
+                                      if (s.telegram.isNotEmpty)
+                                        Expanded(
+                                          child: OutlinedButton.icon(
+                                            style: OutlinedButton.styleFrom(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 8,
+                                                  ),
+                                            ),
+                                            onPressed: () =>
+                                                _telegram(context, s),
+                                            icon: const Icon(
+                                              Icons.send_rounded,
+                                              size: 17,
+                                            ),
+                                            label: const Text(
+                                              'Telegram',
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
                                           ),
                                         ),
-                                        onPressed: () => _telegram(context, s),
-                                        icon: const Icon(
-                                          Icons.send_rounded,
-                                          size: 17,
-                                        ),
-                                        label: const Text(
-                                          'Telegram',
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: OutlinedButton.icon(
-                                        style: OutlinedButton.styleFrom(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 8,
+                                      if (s.telegram.isNotEmpty &&
+                                          s.whatsapp.isNotEmpty)
+                                        const SizedBox(width: 8),
+                                      if (s.whatsapp.isNotEmpty)
+                                        Expanded(
+                                          child: OutlinedButton.icon(
+                                            style: OutlinedButton.styleFrom(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 8,
+                                                  ),
+                                            ),
+                                            onPressed: () =>
+                                                _whatsapp(context, s),
+                                            icon: const Icon(
+                                              Icons.chat_rounded,
+                                              size: 17,
+                                            ),
+                                            label: const Text(
+                                              'WhatsApp',
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
                                           ),
                                         ),
-                                        onPressed: () => _whatsapp(context, s),
-                                        icon: const Icon(
-                                          Icons.chat_rounded,
-                                          size: 17,
-                                        ),
-                                        label: const Text(
-                                          'WhatsApp',
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                                    ],
+                                  ),
                                 if (s.phone.isNotEmpty) ...[
-                                  const SizedBox(height: 8),
+                                  if (s.telegram.isNotEmpty ||
+                                      s.whatsapp.isNotEmpty)
+                                    const SizedBox(height: 8),
                                   FilledButton.icon(
                                     onPressed: () => _call(context, s),
                                     icon: const Icon(
