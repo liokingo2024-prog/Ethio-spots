@@ -597,10 +597,7 @@ class _TalkPageState extends State<TalkPage> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final canvas = Color.alphaBlend(
-      scheme.primary.withValues(alpha: .05),
-      Theme.of(context).scaffoldBackgroundColor,
-    );
+    final canvas = scheme.primary.withValues(alpha: .05);
     final column = Center(
       child: ConstrainedBox(
         constraints: BoxConstraints(

@@ -104,9 +104,7 @@ class Details extends StatelessWidget {
                     SliverAppBar(
                       expandedHeight: 250,
                       pinned: true,
-                      backgroundColor: Theme.of(
-                        context,
-                      ).scaffoldBackgroundColor,
+                      backgroundColor: pageBackground(context),
                       leading: Center(
                         child: IconButton.filled(
                           tooltip: 'Back',
@@ -639,7 +637,7 @@ class _Tabs extends SliverPersistentHeaderDelegate {
     double shrinkOffset,
     bool overlapsContent,
   ) => Material(
-    color: Theme.of(context).scaffoldBackgroundColor,
+    color: pageBackground(context),
     child: const TabBar(
       tabs: [
         Tab(text: 'Info'),

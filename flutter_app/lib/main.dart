@@ -40,6 +40,10 @@ const gutter = SizedBox(width: 10);
 const desktopBreakpoint = 1100.0;
 bool wideScreen(BuildContext context) =>
     MediaQuery.sizeOf(context).width >= desktopBreakpoint;
+Color pageBackground(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark
+    ? const Color(0xff101d19)
+    : paper;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -92,7 +96,7 @@ class EthioSpots extends StatelessWidget {
           colorScheme: scheme,
           fontFamily: 'Manrope',
           fontFamilyFallback: const ['Ethiopic'],
-          scaffoldBackgroundColor: data.dark ? const Color(0xff101d19) : paper,
+          scaffoldBackgroundColor: Colors.transparent,
           appBarTheme: const AppBarTheme(
             backgroundColor: Colors.transparent,
             scrolledUnderElevation: 0,
@@ -118,52 +122,126 @@ class EthioSpots extends StatelessWidget {
             contentPadding: const EdgeInsets.all(16),
           ),
         ),
-        builder: (context, child) => Column(
+        builder: (context, child) => Stack(
+          fit: StackFit.expand,
           children: [
-            if (data.cloudError case final error?)
-              Material(
-                color: scheme.errorContainer,
-                child: SafeArea(
-                  bottom: false,
-                  child: Row(
-                    children: [
-                      gutter,
-                      Expanded(
+            AppBackground(dark: data.dark),
+            Column(
+              children: [
+                if (data.cloudError case final error?)
+                  Material(
+                    color: scheme.errorContainer,
+                    child: SafeArea(
+                      bottom: false,
+                      child: Row(
+                        children: [
+                          gutter,
+                          Expanded(
+                            child: Text(
+                              error,
+                              style: TextStyle(
+                                color: scheme.onErrorContainer,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Dismiss',
+                            onPressed: data.dismissError,
+                            icon: const Icon(Icons.close),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                if (data.storageError)
+                  Material(
+                    color: scheme.errorContainer,
+                    child: SafeArea(
+                      bottom: false,
+                      child: Padding(
+                        padding: const EdgeInsets.all(10),
                         child: Text(
-                          error,
+                          'Storage full or unavailable. Recent changes may disappear after restart.',
                           style: TextStyle(color: scheme.onErrorContainer),
                         ),
                       ),
-                      IconButton(
-                        tooltip: 'Dismiss',
-                        onPressed: data.dismissError,
-                        icon: const Icon(Icons.close),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            if (data.storageError)
-              Material(
-                color: scheme.errorContainer,
-                child: SafeArea(
-                  bottom: false,
-                  child: Padding(
-                    padding: const EdgeInsets.all(10),
-                    child: Text(
-                      'Storage full or unavailable. Recent changes may disappear after restart.',
-                      style: TextStyle(color: scheme.onErrorContainer),
                     ),
                   ),
-                ),
-              ),
-            Expanded(child: child!),
+                Expanded(child: child!),
+              ],
+            ),
           ],
         ),
         home: Shell(data, signInFailed: signInFailed),
       );
     },
   );
+}
+
+/// Soft blurred color wash behind every screen. Scaffolds are transparent so
+/// this layer shows through everywhere; it only repaints when the theme flips.
+class AppBackground extends StatelessWidget {
+  final bool dark;
+  const AppBackground({super.key, required this.dark});
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: CustomPaint(
+      painter: _BackgroundPainter(dark),
+      child: const SizedBox.expand(),
+    ),
+  );
+}
+
+class _BackgroundPainter extends CustomPainter {
+  final bool dark;
+  const _BackgroundPainter(this.dark);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final base = dark
+        ? const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xff0c1c17), Color(0xff152621)],
+          )
+        : const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xffeef6ef), Color(0xfffdf7ea)],
+          );
+    canvas.drawRect(rect, Paint()..shader = base.createShader(rect));
+    final radius = size.longestSide * .8;
+    final blobs = dark
+        ? [
+            (const Alignment(-.85, -.9), const Color(0xff1f6d53), .5),
+            (const Alignment(.95, -.55), const Color(0xff23526e), .4),
+            (const Alignment(.5, 1.05), const Color(0xff6e5119), .34),
+          ]
+        : [
+            (const Alignment(-.9, -.85), const Color(0xffbfe9d1), .85),
+            (const Alignment(.9, -.65), const Color(0xfffbe0a8), .8),
+            (const Alignment(.35, 1.05), const Color(0xffcde3f7), .65),
+          ];
+    for (final (alignment, color, alpha) in blobs) {
+      final center = alignment.withinRect(rect);
+      canvas.drawRect(
+        rect,
+        Paint()
+          ..shader = RadialGradient(
+            colors: [
+              color.withValues(alpha: alpha),
+              color.withValues(alpha: 0),
+            ],
+          ).createShader(Rect.fromCircle(center: center, radius: radius)),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_BackgroundPainter oldDelegate) =>
+      oldDelegate.dark != dark;
 }
 
 TextStyle display(double size) => TextStyle(

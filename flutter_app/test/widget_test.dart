@@ -601,9 +601,13 @@ void main() {
   });
   testWidgets('Narrow layout and dark mode', (t) async {
     final d = await start(t, width: 320);
+    final background = find.byType(AppBackground);
+    expect(background, findsOneWidget);
+    expect(t.widget<AppBackground>(background).dark, isFalse);
     await press(t, find.text('Profile'));
     await press(t, find.text('Dark mode'));
     expect(Directory(d.prefs).dark, isTrue);
+    expect(t.widget<AppBackground>(background).dark, isTrue);
   });
 
   testWidgets('My listings visibility controls discovery and saved spots', (

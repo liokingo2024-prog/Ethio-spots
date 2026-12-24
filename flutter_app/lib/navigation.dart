@@ -52,9 +52,7 @@ class _AppNavigation extends StatelessWidget {
               filter: ImageFilter.compose(
                 inner: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
                 outer: ColorFilter.mode(
-                  Theme.of(
-                    context,
-                  ).scaffoldBackgroundColor.withValues(alpha: .58),
+                  pageBackground(context).withValues(alpha: .58),
                   BlendMode.srcOver,
                 ),
               ),
