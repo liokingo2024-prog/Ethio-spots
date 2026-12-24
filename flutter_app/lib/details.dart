@@ -664,6 +664,7 @@ class _ReviewSectionState extends State<_ReviewSection> {
   String photo = '';
   bool posted = false;
   bool posting = false;
+  String? approvedPublicName;
 
   @override
   void dispose() {
@@ -679,6 +680,14 @@ class _ReviewSectionState extends State<_ReviewSection> {
     return ListenableBuilder(
       listenable: d,
       builder: (context, _) {
+        final profileName = d.profile.trim();
+        // Profile names may have been populated from an OAuth name or email.
+        // Never publish one unless this reviewer chooses it for this review.
+        final canUseProfileName =
+            profileName.isNotEmpty && profileName.runes.length <= 120;
+        final useProfileName =
+            canUseProfileName && approvedPublicName == profileName;
+        final publicName = useProfileName ? profileName : 'Ethio-spots member';
         final reviews = d.forSpot(s).toList();
         final avg = d.rating(s);
         int countFor(int star) => reviews.where((r) => r.rating == star).length;
@@ -919,23 +928,47 @@ class _ReviewSectionState extends State<_ReviewSection> {
                   ),
                 ],
                 space,
+                Text(
+                  d.tr(
+                    'Posting publicly as: $publicName',
+                    'በይፋ የሚታየው ስም፦ $publicName',
+                    'Maqaa ifatti mul’atu: $publicName',
+                  ),
+                  style: strong,
+                  key: const ValueKey('reviewPublicByline'),
+                ),
+                if (canUseProfileName)
+                  CheckboxListTile(
+                    key: const ValueKey('reviewUseProfileName'),
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    title: Text(
+                      d.tr(
+                        'Use my profile name publicly',
+                        'የመገለጫ ስሜን በይፋ አሳይ',
+                        'Maqaa piroofaayilii koo ifatti agarsiisi',
+                      ),
+                    ),
+                    subtitle: Text(profileName),
+                    value: useProfileName,
+                    onChanged: posting
+                        ? null
+                        : (value) => setState(() {
+                            approvedPublicName = value == true
+                                ? profileName
+                                : null;
+                          }),
+                  ),
                 FilledButton(
                   onPressed: posting || feedback.text.trim().isEmpty
                       ? null
                       : () async {
                           setState(() => posting = true);
-                          final email =
-                              d.store?.client.auth.currentUser?.email ?? '';
-                          final name = d.profile.trim().isNotEmpty
-                              ? d.profile.trim()
-                              : email.contains('@')
-                              ? email.split('@').first
-                              : '';
                           final ok = await d.addReview(
                             s.id,
                             stars,
                             feedback.text.trim(),
-                            name,
+                            publicName,
                             photo: photo,
                           );
                           if (!mounted) return;
@@ -944,6 +977,7 @@ class _ReviewSectionState extends State<_ReviewSection> {
                           feedback.clear();
                           setState(() {
                             photo = '';
+                            approvedPublicName = null;
                             posted = true;
                           });
                         },

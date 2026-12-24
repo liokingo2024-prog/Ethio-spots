@@ -456,19 +456,29 @@ void main() {
 
   testWidgets('Post a review, then reply as a shop owner', (t) async {
     final d = await start(t);
-    d.profile = 'Haile Negash';
+    d.profile = 'Sample reviewer';
     await press(t, find.widgetWithText(ChoiceChip, 'Dining'));
     await press(t, find.text('Habesha Excellence'));
     await press(t, find.text('Reviews'));
     expect(find.text('Your name (optional)'), findsNothing);
-    await t.tap(find.byTooltip('5 stars'));
-    await t.pumpAndSettle();
+    expect(
+      find.text('Posting publicly as: Ethio-spots member'),
+      findsOneWidget,
+    );
+    await t.ensureVisible(find.byType(TextField).last);
     await t.enterText(find.byType(TextField).last, 'Fantastic lunch');
     await t.pumpAndSettle();
+    await press(t, find.byKey(const ValueKey('reviewUseProfileName')));
+    expect(find.text('Posting publicly as: Sample reviewer'), findsOneWidget);
     await press(t, find.text('Post review'));
     expect(find.text('Review posted successfully! Thank you.'), findsOneWidget);
     expect(find.text('Fantastic lunch'), findsOneWidget);
-    expect(find.text('Haile Negash'), findsOneWidget);
+    expect(d.reviews.first.author, 'Sample reviewer');
+    expect(d.reviews.first.rating, 5);
+    expect(
+      find.text('Posting publicly as: Ethio-spots member'),
+      findsOneWidget,
+    );
     await t.tap(find.byTooltip('Back'));
     await t.pumpAndSettle();
     await press(t, find.widgetWithText(NavigationDestination, 'My listings'));
@@ -478,6 +488,38 @@ void main() {
     await press(t, find.text('Save'));
     expect(Directory(d.prefs).reviews.first.reply, 'Thanks');
   });
+  for (final profile in [
+    '',
+    'synthetic-email-handle',
+    'Synthetic OAuth Name',
+  ]) {
+    testWidgets('Post review with neutral byline for profile "$profile"', (
+      t,
+    ) async {
+      final d = await start(t, width: 320);
+      d.profile = profile;
+      await press(t, find.widgetWithText(ChoiceChip, 'Dining'));
+      await press(t, find.text('Habesha Excellence'));
+      await press(t, find.text('Reviews'));
+      final optIn = find.byKey(const ValueKey('reviewUseProfileName'));
+      expect(optIn, profile.isEmpty ? findsNothing : findsOneWidget);
+      if (profile.isNotEmpty) {
+        expect(t.widget<CheckboxListTile>(optIn).value, isFalse);
+      }
+      expect(
+        find.text('Posting publicly as: Ethio-spots member'),
+        findsOneWidget,
+      );
+      await t.ensureVisible(find.byType(TextField).last);
+      await t.enterText(find.byType(TextField).last, 'Synthetic review');
+      await t.pumpAndSettle();
+      await press(t, find.text('Post review'));
+      expect(d.reviews.first.author, 'Ethio-spots member');
+      expect(Directory(d.prefs).reviews.first.author, 'Ethio-spots member');
+      expect(find.text('Ethio-spots member'), findsOneWidget);
+    });
+  }
+
   testWidgets(
     'Shop form validates phone, saves a schedule and publishes locally',
     (t) async {
