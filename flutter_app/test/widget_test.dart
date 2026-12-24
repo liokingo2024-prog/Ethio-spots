@@ -1042,7 +1042,7 @@ void main() {
         const FakeAccessibilityFeatures(disableAnimations: true);
     addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
     await t.pumpWidget(
-      const MaterialApp(home: Scaffold(body: Reveal(Text('Hello')))),
+      const MaterialApp(home: Scaffold(body: Reveal(child: Text('Hello')))),
     );
     await t.pump();
     expect(t.hasRunningAnimations, isFalse);

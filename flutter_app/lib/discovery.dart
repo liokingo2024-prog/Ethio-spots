@@ -367,7 +367,7 @@ class _DiscoverState extends State<Discover> {
       ),
       space,
       if (featured && pick != null) ...[
-        Reveal(SpotCard(d, pick, hero: true)),
+        Reveal(child: SpotCard(d, pick, hero: true)),
         space,
       ],
       Row(

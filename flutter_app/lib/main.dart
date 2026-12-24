@@ -416,7 +416,7 @@ class Panel extends StatelessWidget {
 class Reveal extends StatefulWidget {
   final Widget child;
   final int step;
-  const Reveal(this.child, {super.key, this.step = 0});
+  const Reveal({super.key, required this.child, this.step = 0});
 
   @override
   State<Reveal> createState() => _RevealState();
@@ -479,9 +479,9 @@ class HoverLift extends StatefulWidget {
   final Widget child;
   final double scale;
   final MouseCursor cursor;
-  const HoverLift(
-    this.child, {
+  const HoverLift({
     super.key,
+    required this.child,
     this.scale = 1.02,
     this.cursor = SystemMouseCursors.click,
   });
@@ -513,9 +513,9 @@ class GlassSurface extends StatelessWidget {
   final Widget child;
   final BorderRadius borderRadius;
   final double tint;
-  const GlassSurface(
-    this.child, {
+  const GlassSurface({
     super.key,
+    required this.child,
     this.borderRadius = BorderRadius.zero,
     this.tint = .62,
   });
