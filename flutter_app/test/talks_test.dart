@@ -22,6 +22,23 @@ void main() {
     expect(second.listingName, 'Tomoca Coffee');
   });
 
+  test('Talk keeps messages sorted oldest first', () {
+    final talk = Talk(
+      id: 't1',
+      listingId: 'tomoca',
+      customerId: 'c1',
+      listingName: 'Tomoca Coffee',
+      customerName: 'Me',
+      messages: [
+        TalkMessage(id: 'new', senderId: 'local', body: 'Newest', at: 3000),
+        TalkMessage(id: 'old', senderId: 'shop-1', body: 'Oldest', at: 1000),
+        TalkMessage(id: 'mid', senderId: 'local', body: 'Middle', at: 2000),
+      ],
+    );
+    expect(talk.messages.map((m) => m.id), ['old', 'mid', 'new']);
+    expect(talk.lastMessage?.body, 'Newest');
+  });
+
   test('incoming realtime messages merge once and stay sorted', () async {
     SharedPreferences.setMockInitialValues({});
     final d = Directory(await SharedPreferences.getInstance());
@@ -141,6 +158,33 @@ void main() {
     expect(background(), isNot(scheme.primary));
     expect(find.text('Hi'), findsOneWidget);
   });
+
+  testWidgets(
+    'Chat renders oldest messages at the top and newest at the bottom',
+    (t) async {
+      t.view.physicalSize = const Size(390, 844);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.resetPhysicalSize);
+      addTearDown(t.view.resetDevicePixelRatio);
+      SharedPreferences.setMockInitialValues({});
+      final d = Directory(await SharedPreferences.getInstance());
+      final tomoca = d.spots.firstWhere((s) => s.id == 'tomoca');
+      final talk = (await d.openTalk(tomoca))!;
+      talk.messages.addAll([
+        TalkMessage(id: 'new', senderId: 'local', body: 'Newest', at: 3000),
+        TalkMessage(id: 'old', senderId: 'shop-1', body: 'Oldest', at: 1000),
+        TalkMessage(id: 'mid', senderId: 'local', body: 'Middle', at: 2000),
+      ]);
+
+      await t.pumpWidget(MaterialApp(home: TalkPage(d, talk)));
+      await t.pumpAndSettle();
+      final oldest = t.getCenter(find.text('Oldest')).dy;
+      final middle = t.getCenter(find.text('Middle')).dy;
+      final newest = t.getCenter(find.text('Newest')).dy;
+      expect(oldest, lessThan(middle));
+      expect(middle, lessThan(newest));
+    },
+  );
 
   testWidgets('Talks tab lists conversations and opens the chat', (t) async {
     t.view.physicalSize = const Size(390, 844);

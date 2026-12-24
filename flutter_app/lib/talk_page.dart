@@ -683,7 +683,8 @@ class _TalkPageState extends State<TalkPage> {
 
   Widget _messages(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final messages = talk.messages;
+    final messages = [...talk.messages]
+      ..sort((a, b) => a.at.compareTo(b.at));
     if (messages.isEmpty) {
       final owner = _talkOwner(d, talk);
       return Center(

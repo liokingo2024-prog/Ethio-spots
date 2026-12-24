@@ -903,6 +903,7 @@ class Directory extends ChangeNotifier {
       final message = await db.addTalkMessage(talk, body);
       if (!talk.messages.any((known) => known.id == message.id)) {
         talk.messages.add(message);
+        talk.messages.sort((a, b) => a.at.compareTo(b.at));
       }
       _sortTalks();
       notifyListeners();

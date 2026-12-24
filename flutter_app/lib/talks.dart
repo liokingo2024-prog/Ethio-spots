@@ -41,7 +41,7 @@ class Talk {
     required this.customerName,
     this.createdAt = 0,
     List<TalkMessage> messages = const [],
-  }) : messages = [...messages];
+  }) : messages = [...messages]..sort((a, b) => a.at.compareTo(b.at));
 
   final String id, listingId, customerId, listingName, customerName;
   final int createdAt;
