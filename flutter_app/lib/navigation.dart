@@ -550,6 +550,7 @@ class _DrawerHeader extends StatelessWidget {
       image: DecorationImage(
         image: AssetImage('assets/highlands.jpg'),
         fit: BoxFit.cover,
+        filterQuality: FilterQuality.low,
       ),
     ),
     child: DecoratedBox(

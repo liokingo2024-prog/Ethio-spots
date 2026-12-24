@@ -10,7 +10,13 @@ class SpotImage extends StatelessWidget {
     }
     if (spot.isService) return _ServiceImage(spot.category);
     if (spot.photo < 0) {
-      return Image.asset('assets/highlands.jpg', fit: BoxFit.cover);
+      // CanvasKit's mipmap sampling (the Image default, medium) drops or
+      // smears scaled images, so bundled art is drawn with bilinear sampling.
+      return Image.asset(
+        'assets/highlands.jpg',
+        fit: BoxFit.cover,
+        filterQuality: FilterQuality.low,
+      );
     }
     // Show one of the four photos in the bundled collage whole, so the
     // 512 px tile keeps its full resolution instead of being cropped smaller.
@@ -32,6 +38,7 @@ class SpotImage extends StatelessWidget {
               width: 1024,
               height: 1024,
               fit: BoxFit.fill,
+              filterQuality: FilterQuality.low,
             ),
           ),
         ),
