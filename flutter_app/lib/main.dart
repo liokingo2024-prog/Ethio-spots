@@ -97,6 +97,23 @@ class EthioSpots extends StatelessWidget {
           fontFamily: 'Manrope',
           fontFamilyFallback: const ['Ethiopic'],
           scaffoldBackgroundColor: Colors.transparent,
+          hoverColor: scheme.primary.withValues(alpha: .06),
+          pageTransitionsTheme: const PageTransitionsTheme(
+            builders: {
+              TargetPlatform.android: _PremiumPageTransitionsBuilder(),
+              TargetPlatform.iOS: _PremiumPageTransitionsBuilder(),
+              TargetPlatform.linux: _PremiumPageTransitionsBuilder(),
+              TargetPlatform.macOS: _PremiumPageTransitionsBuilder(),
+              TargetPlatform.windows: _PremiumPageTransitionsBuilder(),
+              TargetPlatform.fuchsia: _PremiumPageTransitionsBuilder(),
+            },
+          ),
+          snackBarTheme: SnackBarThemeData(
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+          ),
           appBarTheme: const AppBarTheme(
             backgroundColor: Colors.transparent,
             scrolledUnderElevation: 0,
@@ -119,6 +136,10 @@ class EthioSpots extends StatelessWidget {
             fillColor: scheme.surface,
             border: border,
             enabledBorder: border,
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(16),
+              borderSide: BorderSide(color: scheme.primary, width: 1.6),
+            ),
             contentPadding: const EdgeInsets.all(16),
           ),
         ),
@@ -390,6 +411,221 @@ class Panel extends StatelessWidget {
   );
 }
 
+/// Fades and lifts its child into place once on first build. [step] staggers
+/// siblings so lists cascade in instead of popping all at once.
+class Reveal extends StatefulWidget {
+  final Widget child;
+  final int step;
+  const Reveal(this.child, {super.key, this.step = 0});
+
+  @override
+  State<Reveal> createState() => _RevealState();
+}
+
+class _RevealState extends State<Reveal>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final CurvedAnimation _curve;
+
+  @override
+  void initState() {
+    super.initState();
+    final delay = widget.step.clamp(0, 8).toInt() * 45;
+    const settle = 420;
+    _controller = AnimationController(
+      vsync: this,
+      duration: Duration(milliseconds: delay + settle),
+    );
+    _curve = CurvedAnimation(
+      parent: _controller,
+      curve: Interval(
+        delay / (delay + settle),
+        1,
+        curve: Curves.easeOutCubic,
+      ),
+    );
+    _controller.forward();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) _controller.value = 1;
+  }
+
+  @override
+  void dispose() {
+    _curve.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _curve,
+    child: widget.child,
+    builder: (context, child) => Opacity(
+      opacity: _curve.value,
+      child: Transform.translate(
+        offset: Offset(0, 14 * (1 - _curve.value)),
+        child: child,
+      ),
+    ),
+  );
+}
+
+/// Gently lifts its child while a mouse pointer hovers it.
+class HoverLift extends StatefulWidget {
+  final Widget child;
+  final double scale;
+  final MouseCursor cursor;
+  const HoverLift(
+    this.child, {
+    super.key,
+    this.scale = 1.02,
+    this.cursor = SystemMouseCursors.click,
+  });
+
+  @override
+  State<HoverLift> createState() => _HoverLiftState();
+}
+
+class _HoverLiftState extends State<HoverLift> {
+  bool hovered = false;
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+    cursor: widget.cursor,
+    onEnter: (_) => setState(() => hovered = true),
+    onExit: (_) => setState(() => hovered = false),
+    child: AnimatedScale(
+      scale: hovered ? widget.scale : 1,
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeOutCubic,
+      child: widget.child,
+    ),
+  );
+}
+
+/// Frosted-glass surface: blurs whatever scrolls behind it and tints it with
+/// the page background so content stays legible over photos.
+class GlassSurface extends StatelessWidget {
+  final Widget child;
+  final BorderRadius borderRadius;
+  final double tint;
+  const GlassSurface(
+    this.child, {
+    super.key,
+    this.borderRadius = BorderRadius.zero,
+    this.tint = .62,
+  });
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: borderRadius,
+    child: BackdropFilter(
+      filter: ImageFilter.compose(
+        inner: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+        outer: ColorFilter.mode(
+          pageBackground(context).withValues(alpha: tint),
+          BlendMode.srcOver,
+        ),
+      ),
+      child: child,
+    ),
+  );
+}
+
+/// Route transition shared by every pushed page: a soft fade with a short
+/// upward slide and settle.
+class _PremiumPageTransitionsBuilder extends PageTransitionsBuilder {
+  const _PremiumPageTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
+    final curve = CurveTween(curve: Curves.easeOutCubic);
+    return FadeTransition(
+      opacity: curve.animate(animation),
+      child: SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(0, .04),
+          end: Offset.zero,
+        ).chain(curve).animate(animation),
+        child: ScaleTransition(
+          scale: Tween<double>(
+            begin: .985,
+            end: 1,
+          ).chain(curve).animate(animation),
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+/// Fades and slides the tab body when the selected tab changes while the
+/// IndexedStack underneath stays mounted, so tabs keep their state.
+class _TabTransition extends StatefulWidget {
+  final int index;
+  final Widget child;
+  const _TabTransition({required this.index, required this.child});
+
+  @override
+  State<_TabTransition> createState() => _TabTransitionState();
+}
+
+class _TabTransitionState extends State<_TabTransition>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 360),
+    value: 1,
+  );
+  late final CurvedAnimation _curve = CurvedAnimation(
+    parent: _controller,
+    curve: Curves.easeOutCubic,
+  );
+  late final Animation<double> _fade = Tween<double>(
+    begin: .35,
+    end: 1,
+  ).animate(_curve);
+  late final Animation<Offset> _slide = Tween<Offset>(
+    begin: const Offset(0, .012),
+    end: Offset.zero,
+  ).animate(_curve);
+
+  @override
+  void didUpdateWidget(_TabTransition oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.index == widget.index) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.value = 1;
+    } else {
+      _controller.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _curve.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+    opacity: _fade,
+    child: SlideTransition(position: _slide, child: widget.child),
+  );
+}
+
 class Shell extends StatefulWidget {
   final Directory data;
   final bool signInFailed;
@@ -432,15 +668,18 @@ class _ShellState extends State<Shell> {
   Widget build(BuildContext context) {
     final d = widget.data;
     final destinations = _destinations(d);
-    final pages = IndexedStack(
+    final pages = _TabTransition(
       index: index,
-      children: [
-        Discover(d),
-        Talks(d),
-        Collection(d, () => select(0)),
-        MyListings(d),
-        Settings(d),
-      ],
+      child: IndexedStack(
+        index: index,
+        children: [
+          Discover(d),
+          Talks(d),
+          Collection(d, () => select(0)),
+          MyListings(d),
+          Settings(d),
+        ],
+      ),
     );
     return PopScope(
       canPop: index == 0,

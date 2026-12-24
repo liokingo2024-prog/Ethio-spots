@@ -286,7 +286,8 @@ class _TalksState extends State<Talks> {
       if (status != null)
         status
       else
-        ...d.talks.map((talk) => _TalkTile(d: d, talk: talk)),
+        for (final (i, talk) in d.talks.indexed)
+          Reveal(step: i, child: _TalkTile(d: d, talk: talk)),
     ]);
   }
 
@@ -325,13 +326,16 @@ class _TalksState extends State<Talks> {
                       : ListView(
                           padding: const EdgeInsets.fromLTRB(14, 14, 14, 24),
                           children: [
-                            for (final talk in talks)
-                              _TalkTile(
-                                d: d,
-                                talk: talk,
-                                selected: talk.id == current?.id,
-                                onTap: () =>
-                                    setState(() => selected = talk.id),
+                            for (final (i, talk) in talks.indexed)
+                              Reveal(
+                                step: i,
+                                child: _TalkTile(
+                                  d: d,
+                                  talk: talk,
+                                  selected: talk.id == current?.id,
+                                  onTap: () =>
+                                      setState(() => selected = talk.id),
+                                ),
                               ),
                           ],
                         ),
@@ -341,14 +345,34 @@ class _TalksState extends State<Talks> {
           ),
           VerticalDivider(width: 1, thickness: 1, color: hairline),
           Expanded(
-            child: current == null
-                ? _placeholder(context, scheme)
-                : TalkPage(
-                    d,
-                    current,
-                    embedded: true,
-                    key: ValueKey(current.id),
-                  ),
+            child: AnimatedSwitcher(
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 240),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              transitionBuilder: (child, animation) => FadeTransition(
+                opacity: animation,
+                child: SlideTransition(
+                  position: Tween<Offset>(
+                    begin: const Offset(0, .015),
+                    end: Offset.zero,
+                  ).animate(animation),
+                  child: child,
+                ),
+              ),
+              child: current == null
+                  ? KeyedSubtree(
+                      key: const ValueKey('talk-placeholder'),
+                      child: _placeholder(context, scheme),
+                    )
+                  : TalkPage(
+                      d,
+                      current,
+                      embedded: true,
+                      key: ValueKey(current.id),
+                    ),
+            ),
           ),
         ],
       ),

@@ -45,15 +45,14 @@ class _AppNavigation extends StatelessWidget {
         heightFactor: 1,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 680),
-          child: ClipRRect(
+          child: GlassSurface(
             borderRadius: BorderRadius.circular(26),
-            child: BackdropFilter(
-              // Preserve contrast over photos while the listings scroll behind the tabs.
-              filter: ImageFilter.compose(
-                inner: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-                outer: ColorFilter.mode(
-                  pageBackground(context).withValues(alpha: .58),
-                  BlendMode.srcOver,
+            tint: .58,
+            child: Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(26),
+                border: Border.all(
+                  color: scheme.outlineVariant.withValues(alpha: .4),
                 ),
               ),
               child: NavigationBarTheme(
@@ -127,6 +126,9 @@ class _AppDrawer extends StatelessWidget {
     return Drawer(
       backgroundColor: scheme.surface,
       clipBehavior: Clip.antiAlias,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.horizontal(right: Radius.circular(24)),
+      ),
       child: SafeArea(
         top: false,
         child: ListView(
@@ -184,11 +186,7 @@ class TopNav extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final saved = d.spots.where((s) => s.live && d.saved.contains(s.id)).length;
     final counts = {1: d.talks.length, 2: saved, 3: d.shops.length};
-    return Material(
-      color: scheme.surface,
-      elevation: 2,
-      shadowColor: Colors.black.withValues(alpha: .3),
-      surfaceTintColor: Colors.transparent,
+    return GlassSurface(
       child: DecoratedBox(
         decoration: BoxDecoration(
           border: Border(
@@ -355,62 +353,70 @@ class _TopNavItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Material(
-      color: selected
-          ? scheme.primary.withValues(alpha: .11)
-          : Colors.transparent,
-      borderRadius: BorderRadius.circular(13),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                selected ? destination.selected : destination.icon,
-                size: 20,
-                color: selected ? scheme.primary : scheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: 7),
-              Text(
-                destination.name,
-                style: strong.copyWith(
-                  fontSize: 13.5,
-                  color: selected ? scheme.primary : scheme.onSurface,
-                  fontVariations: [
-                    FontVariation('wght', selected ? 800 : 600),
-                  ],
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+      decoration: BoxDecoration(
+        color: selected
+            ? scheme.primary.withValues(alpha: .11)
+            : Colors.transparent,
+        borderRadius: BorderRadius.circular(13),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(13),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  selected ? destination.selected : destination.icon,
+                  size: 20,
+                  color: selected ? scheme.primary : scheme.onSurfaceVariant,
                 ),
-              ),
-              if (count != null && count! > 0) ...[
-                const SizedBox(width: 6),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 1.5,
+                const SizedBox(width: 7),
+                Text(
+                  destination.name,
+                  style: strong.copyWith(
+                    fontSize: 13.5,
+                    color: selected ? scheme.primary : scheme.onSurface,
+                    fontVariations: [
+                      FontVariation('wght', selected ? 800 : 600),
+                    ],
                   ),
-                  decoration: BoxDecoration(
-                    color: selected
-                        ? scheme.primary
-                        : scheme.outlineVariant.withValues(alpha: .45),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(
-                    '$count',
-                    textScaler: TextScaler.noScaling,
-                    style: strong.copyWith(
-                      fontSize: 10.5,
-                      height: 1.2,
+                ),
+                if (count != null && count! > 0) ...[
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 1.5,
+                    ),
+                    decoration: BoxDecoration(
                       color: selected
-                          ? scheme.onPrimary
-                          : scheme.onSurfaceVariant,
+                          ? scheme.primary
+                          : scheme.outlineVariant.withValues(alpha: .45),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      '$count',
+                      textScaler: TextScaler.noScaling,
+                      style: strong.copyWith(
+                        fontSize: 10.5,
+                        height: 1.2,
+                        color: selected
+                            ? scheme.onPrimary
+                            : scheme.onSurfaceVariant,
+                      ),
                     ),
                   ),
-                ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),

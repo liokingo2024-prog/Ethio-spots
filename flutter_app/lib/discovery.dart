@@ -366,7 +366,10 @@ class _DiscoverState extends State<Discover> {
         ),
       ),
       space,
-      if (featured && pick != null) ...[SpotCard(d, pick, hero: true), space],
+      if (featured && pick != null) ...[
+        Reveal(SpotCard(d, pick, hero: true)),
+        space,
+      ],
       Row(
         children: [
           Expanded(
@@ -504,10 +507,17 @@ class Collection extends StatelessWidget {
               spacing: 16,
               runSpacing: 16,
               children: [
-                for (final s in saved)
+                for (final (i, s) in saved.indexed)
                   SizedBox(
                     width: (c.maxWidth - 16 * (n - 1)) / n,
-                    child: _SavedCard(d, s),
+                    child: Reveal(
+                      step: i,
+                      child: HoverLift(
+                        scale: 1.015,
+                        cursor: SystemMouseCursors.basic,
+                        child: _SavedCard(d, s),
+                      ),
+                    ),
                   ),
               ],
             );
@@ -695,10 +705,10 @@ class SpotGrid extends StatelessWidget {
         spacing: 14,
         runSpacing: 22,
         children: [
-          for (final s in spots)
+          for (final (i, s) in spots.indexed)
             SizedBox(
               width: (c.maxWidth - 14 * (n - 1)) / n,
-              child: SpotCard(d, s),
+              child: Reveal(step: i, child: SpotCard(d, s)),
             ),
         ],
       );
@@ -719,171 +729,212 @@ class Bookmark extends StatelessWidget {
         backgroundColor: paper,
         foregroundColor: pine,
       ),
-      icon: Icon(
-        saved ? Icons.bookmark : Icons.bookmark_border_rounded,
-        size: 21,
+      icon: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 220),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        transitionBuilder: (child, animation) => ScaleTransition(
+          scale: Tween<double>(begin: .55, end: 1).animate(animation),
+          child: FadeTransition(opacity: animation, child: child),
+        ),
+        child: Icon(
+          saved ? Icons.bookmark : Icons.bookmark_border_rounded,
+          key: ValueKey(saved),
+          size: 21,
+        ),
       ),
       onPressed: () => d.bookmark(s),
     );
   }
 }
 
-class SpotCard extends StatelessWidget {
+class SpotCard extends StatefulWidget {
   final Directory d;
   final Spot s;
   final bool hero;
   const SpotCard(this.d, this.s, {this.hero = false, super.key});
+
+  @override
+  State<SpotCard> createState() => _SpotCardState();
+}
+
+class _SpotCardState extends State<SpotCard> {
+  bool hovered = false;
+
   @override
   Widget build(BuildContext context) {
+    final d = widget.d;
+    final s = widget.s;
+    final hero = widget.hero;
     final rating = d.rating(s);
     return Semantics(
       button: true,
-      child: GestureDetector(
-        onTap: () {
-          d.view(s);
-          open(context, Details(d, s));
-        },
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(hero ? 26 : 18),
-              child: SizedBox(
-                height: hero
-                    ? MediaQuery.sizeOf(context).width > 700
-                          ? 320
-                          : 218
-                    : 150,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    SpotImage(s),
-                    if (hero) ...[
-                      const DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [
-                              Colors.transparent,
-                              Color(0x18001711),
-                              Color(0xe6001711),
-                            ],
-                          ),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => hovered = true),
+        onExit: (_) => setState(() => hovered = false),
+        child: AnimatedScale(
+          scale: hovered ? 1.02 : 1,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          child: GestureDetector(
+            onTap: () {
+              d.view(s);
+              open(context, Details(d, s));
+            },
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(hero ? 26 : 18),
+                  child: SizedBox(
+                    height: hero
+                        ? MediaQuery.sizeOf(context).width > 700
+                              ? 320
+                              : 218
+                        : 150,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        AnimatedScale(
+                          scale: hovered ? 1.07 : 1,
+                          duration: const Duration(milliseconds: 520),
+                          curve: Curves.easeOutCubic,
+                          child: SpotImage(s),
                         ),
-                      ),
-                      Positioned(
-                        left: 18,
-                        top: 18,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: gold,
-                            borderRadius: BorderRadius.circular(30),
-                          ),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 7,
-                          ),
-                          child: Text(
-                            'EDITOR’S PICK',
-                            style: label.copyWith(
-                              color: const Color(0xff192819),
-                              fontSize: 10,
-                            ),
-                          ),
-                        ),
-                      ),
-                      Positioned(
-                        left: 20,
-                        right: 20,
-                        bottom: 18,
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    s.name,
-                                    style: display(
-                                      32,
-                                    ).copyWith(color: Colors.white),
-                                  ),
-                                  const SizedBox(height: 5),
-                                  Wrap(
-                                    crossAxisAlignment:
-                                        WrapCrossAlignment.center,
-                                    children: [
-                                      Text(
-                                        '${s.area}   ·   ${s.category}   ·  ',
-                                        style: strong.copyWith(
-                                          color: Colors.white,
-                                          fontSize: 13,
-                                        ),
-                                      ),
-                                      const Icon(
-                                        Icons.star_rounded,
-                                        size: 17,
-                                        color: gold,
-                                      ),
-                                      Text(
-                                        rating.toStringAsFixed(1),
-                                        style: strong.copyWith(
-                                          color: Colors.white,
-                                          fontSize: 13,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
+                        if (hero) ...[
+                          const DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  Colors.transparent,
+                                  Color(0x18001711),
+                                  Color(0xe6001711),
                                 ],
                               ),
                             ),
-                            const CircleAvatar(
-                              backgroundColor: paper,
-                              foregroundColor: pine,
-                              radius: 22,
-                              child: Icon(Icons.north_east_rounded),
+                          ),
+                          Positioned(
+                            left: 18,
+                            top: 18,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: gold,
+                                borderRadius: BorderRadius.circular(30),
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 7,
+                              ),
+                              child: Text(
+                                'EDITOR’S PICK',
+                                style: label.copyWith(
+                                  color: const Color(0xff192819),
+                                  fontSize: 10,
+                                ),
+                              ),
                             ),
-                          ],
+                          ),
+                          Positioned(
+                            left: 20,
+                            right: 20,
+                            bottom: 18,
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        s.name,
+                                        style: display(
+                                          32,
+                                        ).copyWith(color: Colors.white),
+                                      ),
+                                      const SizedBox(height: 5),
+                                      Wrap(
+                                        crossAxisAlignment:
+                                            WrapCrossAlignment.center,
+                                        children: [
+                                          Text(
+                                            '${s.area}   ·   ${s.category}   ·  ',
+                                            style: strong.copyWith(
+                                              color: Colors.white,
+                                              fontSize: 13,
+                                            ),
+                                          ),
+                                          const Icon(
+                                            Icons.star_rounded,
+                                            size: 17,
+                                            color: gold,
+                                          ),
+                                          Text(
+                                            rating.toStringAsFixed(1),
+                                            style: strong.copyWith(
+                                              color: Colors.white,
+                                              fontSize: 13,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const CircleAvatar(
+                                  backgroundColor: paper,
+                                  foregroundColor: pine,
+                                  radius: 22,
+                                  child: Icon(Icons.north_east_rounded),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                        Positioned(
+                          top: 6,
+                          right: 6,
+                          child: Bookmark(d, s),
                         ),
-                      ),
-                    ],
-                    Positioned(top: 6, right: 6, child: Bookmark(d, s)),
-                  ],
-                ),
-              ),
-            ),
-            if (!hero) ...[
-              const SizedBox(height: 10),
-              Text(
-                s.name,
-                style: strong.copyWith(fontSize: 16),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-              const SizedBox(height: 4),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      s.locationLabel,
-                      style: const TextStyle(fontSize: 12),
-                      overflow: TextOverflow.ellipsis,
+                      ],
                     ),
                   ),
-                  if (rating > 0) ...[
-                    const Icon(Icons.star_rounded, color: gold, size: 18),
-                    Text(
-                      rating.toStringAsFixed(1),
-                      style: strong.copyWith(fontSize: 12),
-                    ),
-                  ] else
-                    const Text('New', style: strong),
+                ),
+                if (!hero) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    s.name,
+                    style: strong.copyWith(fontSize: 16),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          s.locationLabel,
+                          style: const TextStyle(fontSize: 12),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (rating > 0) ...[
+                        const Icon(Icons.star_rounded, color: gold, size: 18),
+                        Text(
+                          rating.toStringAsFixed(1),
+                          style: strong.copyWith(fontSize: 12),
+                        ),
+                      ] else
+                        const Text('New', style: strong),
+                    ],
+                  ),
                 ],
-              ),
-            ],
-            if (s.isService) _ServiceSummary(d, s),
-          ],
+                if (s.isService) _ServiceSummary(d, s),
+              ],
+            ),
+          ),
         ),
       ),
     );

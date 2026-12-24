@@ -1,3 +1,4 @@
+import 'dart:ui' show PointerDeviceKind;
 import 'package:ethio_spots/main.dart';
 import 'package:ethio_spots/ai_api.dart';
 import 'package:ethio_spots/embeddings.dart';
@@ -1019,4 +1020,36 @@ void main() {
       expect(find.text('Fixed our sink'), findsOneWidget);
     },
   );
+  testWidgets('Spot cards lift on mouse hover', (t) async {
+    await start(t, width: 1440);
+    final card = find.byType(SpotCard).first;
+    final image = find.descendant(
+      of: card,
+      matching: find.byType(SpotImage),
+    );
+    final before = t.getRect(image);
+    final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(t.getCenter(card));
+    await t.pumpAndSettle();
+    expect(t.getRect(image).width, greaterThan(before.width));
+  });
+  testWidgets('Reveal shows its child instantly when animations are disabled', (
+    t,
+  ) async {
+    t.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await t.pumpWidget(
+      const MaterialApp(home: Scaffold(body: Reveal(Text('Hello')))),
+    );
+    await t.pump();
+    expect(t.hasRunningAnimations, isFalse);
+    final fade = find.ancestor(
+      of: find.text('Hello'),
+      matching: find.byType(Opacity),
+    );
+    expect(t.widget<Opacity>(fade).opacity, 1);
+  });
 }
