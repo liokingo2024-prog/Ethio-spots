@@ -116,15 +116,17 @@ void main() {
     await start(t, width: 1440);
     final chat = find.byType(FloatingActionButton);
     final grid = find.byType(SpotGrid);
-    final sidebar = find.byType(AppSidebar);
+    final bar = find.byType(TopNav);
     final list = find
         .descendant(of: find.byType(Discover), matching: find.byType(ListView))
         .first;
     expect(find.byType(NavigationBar), findsNothing);
-    expect(t.getRect(sidebar).left, 0);
-    expect(t.getRect(sidebar).top, 0);
-    expect(t.getRect(sidebar).bottom, 844);
-    expect(t.getRect(grid).left, greaterThanOrEqualTo(t.getRect(sidebar).right));
+    expect(bar, findsOneWidget);
+    expect(t.getRect(bar).left, 0);
+    expect(t.getRect(bar).top, 0);
+    expect(t.getRect(bar).right, 1440);
+    expect(t.getRect(bar).height, 64);
+    expect(t.getRect(grid).top, greaterThanOrEqualTo(t.getRect(bar).bottom));
     expect(t.getRect(chat).right, t.getRect(grid).right);
     expect(t.getRect(chat).right, lessThan(1440 - 80));
     expect(t.getRect(list).bottom, 844);
@@ -136,35 +138,43 @@ void main() {
     await t.pumpAndSettle();
     final nav = find.byType(NavigationBar);
     expect(nav, findsOneWidget);
-    expect(sidebar, findsNothing);
+    expect(bar, findsNothing);
     expect(t.widget<NavigationBar>(nav).backgroundColor, Colors.transparent);
     expect(t.getRect(chat).right, t.getRect(grid).right);
     expect(t.getRect(chat).bottom, lessThan(t.getRect(nav).top));
   });
 
-  testWidgets('Wide screens use a sidebar instead of the bottom bar', (
+  testWidgets('Wide screens use a top navbar instead of the bottom bar', (
     t,
   ) async {
-    await start(t, width: 1440);
-    final sidebar = find.byType(AppSidebar);
-    expect(sidebar, findsOneWidget);
+    final d = await start(t, width: 1440);
+    final bar = find.byType(TopNav);
+    expect(bar, findsOneWidget);
     expect(find.byType(NavigationBar), findsNothing);
     expect(find.byTooltip('Open menu'), findsNothing);
+    expect(find.byTooltip('Change language'), findsOneWidget);
+    expect(find.byTooltip('Dark mode'), findsOneWidget);
 
     await press(
       t,
-      find.descendant(of: sidebar, matching: find.text('My listings')),
+      find.descendant(of: bar, matching: find.text('My listings')),
     );
     expect(find.text('Habesha Excellence'), findsOneWidget);
     expect(find.text('Add listing'), findsOneWidget);
 
-    await press(t, find.descendant(of: sidebar, matching: find.text('Profile')));
+    await press(t, find.descendant(of: bar, matching: find.text('Profile')));
     expect(find.text('Guest explorer'), findsOneWidget);
     expect(find.text('Your profile is stored on this device.'), findsOneWidget);
 
-    await press(t, find.descendant(of: sidebar, matching: find.text('Explore')));
+    await press(t, find.descendant(of: bar, matching: find.text('Explore')));
     expect(find.text('Entoto Park'), findsOneWidget);
     expect(find.text('Explore Ethiopia'), findsOneWidget);
+
+    await press(t, find.byTooltip('Dark mode'));
+    expect(Directory(d.prefs).dark, isTrue);
+    await press(t, find.byTooltip('Change language'));
+    await press(t, find.text('አማርኛ').last);
+    expect(find.text('ያስሱ'), findsOneWidget);
   });
 
   testWidgets('No API calls from typing or opening Explore chat', (t) async {

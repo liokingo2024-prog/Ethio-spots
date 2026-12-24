@@ -174,145 +174,180 @@ class _AppDrawer extends StatelessWidget {
   }
 }
 
-class AppSidebar extends StatelessWidget {
+class TopNav extends StatelessWidget {
   final Directory d;
   final List<({String name, IconData icon, IconData selected})> destinations;
   final int index;
   final ValueChanged<int> onTab;
-  const AppSidebar(this.d, this.destinations, this.index, this.onTab, {super.key});
+  const TopNav(this.d, this.destinations, this.index, this.onTab, {super.key});
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final saved = d.spots.where((s) => s.live && d.saved.contains(s.id)).length;
     final counts = {1: d.talks.length, 2: saved, 3: d.shops.length};
-    return Container(
-      width: 248,
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        border: Border(
-          right: BorderSide(
-            color: scheme.outlineVariant.withValues(alpha: .4),
+    return Material(
+      color: scheme.surface,
+      elevation: 2,
+      shadowColor: Colors.black.withValues(alpha: .3),
+      surfaceTintColor: Colors.transparent,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(
+              color: scheme.outlineVariant.withValues(alpha: .5),
+            ),
           ),
         ),
-      ),
-      child: SafeArea(
-        right: false,
-        child: ListView(
-          padding: EdgeInsets.zero,
-          children: [
-            _SidebarHeader(d),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 14, 12, 4),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final (i, dest) in destinations.indexed)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 4),
-                      child: _SidebarItem(
-                        destination: dest,
-                        selected: i == index,
-                        count: counts[i],
-                        onTap: () => onTab(i),
+        child: SizedBox(
+          height: 64,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1280),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Row(
+                  children: [
+                    InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () => onTab(0),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 6,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const CircleAvatar(
+                              radius: 17,
+                              backgroundColor: pine,
+                              child: Icon(
+                                Icons.location_on_rounded,
+                                color: gold,
+                                size: 20,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Text(
+                              'Ethio-spots',
+                              style: display(
+                                22,
+                              ).copyWith(color: scheme.primary),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                ],
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            for (final (i, dest) in destinations.indexed) ...[
+                              if (i > 0) const SizedBox(width: 4),
+                              _TopNavItem(
+                                destination: dest,
+                                selected: i == index,
+                                count: counts[i],
+                                onTap: () => onTab(i),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    PopupMenuButton<int>(
+                      tooltip: d.tr(
+                        'Change language',
+                        'ቋንቋ ቀይር',
+                        'Afaan jijjiiri',
+                      ),
+                      initialValue: d.language,
+                      onSelected: (value) => d.preferences(locale: value),
+                      icon: const Icon(Icons.language_rounded),
+                      itemBuilder: (_) => [
+                        for (final (i, language) in languages.indexed)
+                          PopupMenuItem(
+                            value: i,
+                            child: Row(
+                              children: [
+                                Expanded(child: Text(language, style: strong)),
+                                if (d.language == i)
+                                  Icon(
+                                    Icons.check_rounded,
+                                    color: scheme.primary,
+                                  ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                    IconButton(
+                      tooltip: d.tr(
+                        'Dark mode',
+                        'ጨለማ ገጽታ',
+                        'Haala dukkanaa',
+                      ),
+                      onPressed: () => d.preferences(night: !d.dark),
+                      icon: Icon(
+                        d.dark
+                            ? Icons.light_mode_outlined
+                            : Icons.dark_mode_outlined,
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    if (d.needsSignIn)
+                      FilledButton.tonalIcon(
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 40),
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          textStyle: strong.copyWith(fontSize: 14),
+                        ),
+                        onPressed: () => open(
+                          context,
+                          SignInPage(
+                            client: d.store!.client,
+                            reason:
+                                'Sign in to use AI chat, manage listings and post reviews.',
+                          ),
+                        ),
+                        icon: const Icon(Icons.login_rounded, size: 18),
+                        label: Text(d.tr('Sign in', 'ግባ', 'Seeni')),
+                      )
+                    else
+                      TextButton.icon(
+                        style: TextButton.styleFrom(
+                          foregroundColor: scheme.onSurfaceVariant,
+                          minimumSize: const Size(0, 40),
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                        ),
+                        onPressed: d.signOut,
+                        icon: const Icon(Icons.logout_rounded, size: 18),
+                        label: Text(
+                          d.tr('Sign out', 'ውጣ', 'Ba’i'),
+                          style: strong.copyWith(fontSize: 13.5),
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
-            const Divider(height: 24, indent: 16, endIndent: 16),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: _PreferenceTiles(d),
-            ),
-            const SizedBox(height: 12),
-          ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _SidebarHeader extends StatelessWidget {
-  final Directory d;
-  const _SidebarHeader(this.d);
-
-  @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: const BoxDecoration(
-      color: pine,
-      image: DecorationImage(
-        image: AssetImage('assets/highlands.jpg'),
-        fit: BoxFit.cover,
-      ),
-    ),
-    child: DecoratedBox(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0x9906382b), Color(0xf506382b)],
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(18, 20, 18, 18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const CircleAvatar(
-                  radius: 19,
-                  backgroundColor: pine,
-                  child: Icon(
-                    Icons.location_on_rounded,
-                    color: gold,
-                    size: 22,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'Ethio-spots',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: display(23).copyWith(color: Colors.white),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                const Icon(Icons.offline_pin_outlined, size: 15, color: gold),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    d.tr(
-                      'Directory available offline',
-                      'ማውጫው ያለ ኢንተርኔት ይሰራል',
-                      'Galmeen interneetii malee ni hojjeta',
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: strong.copyWith(fontSize: 11.5, color: paper),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
-class _SidebarItem extends StatelessWidget {
+class _TopNavItem extends StatelessWidget {
   final _Destination destination;
   final bool selected;
   final int? count;
   final VoidCallback onTap;
-  const _SidebarItem({
+  const _TopNavItem({
     required this.destination,
     required this.selected,
     required this.count,
@@ -324,42 +359,39 @@ class _SidebarItem extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return Material(
       color: selected
-          ? scheme.primary.withValues(alpha: .1)
+          ? scheme.primary.withValues(alpha: .11)
           : Colors.transparent,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(13),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
           child: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
                 selected ? destination.selected : destination.icon,
-                size: 21,
+                size: 20,
                 color: selected ? scheme.primary : scheme.onSurfaceVariant,
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  destination.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: strong.copyWith(
-                    fontSize: 14.5,
-                    color: selected ? scheme.primary : scheme.onSurface,
-                    fontVariations: [
-                      FontVariation('wght', selected ? 800 : 600),
-                    ],
-                  ),
+              const SizedBox(width: 7),
+              Text(
+                destination.name,
+                style: strong.copyWith(
+                  fontSize: 13.5,
+                  color: selected ? scheme.primary : scheme.onSurface,
+                  fontVariations: [
+                    FontVariation('wght', selected ? 800 : 600),
+                  ],
                 ),
               ),
               if (count != null && count! > 0) ...[
-                const SizedBox(width: 8),
+                const SizedBox(width: 6),
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 2,
+                    horizontal: 6,
+                    vertical: 1.5,
                   ),
                   decoration: BoxDecoration(
                     color: selected
@@ -369,8 +401,10 @@ class _SidebarItem extends StatelessWidget {
                   ),
                   child: Text(
                     '$count',
+                    textScaler: TextScaler.noScaling,
                     style: strong.copyWith(
-                      fontSize: 11,
+                      fontSize: 10.5,
+                      height: 1.2,
                       color: selected
                           ? scheme.onPrimary
                           : scheme.onSurfaceVariant,

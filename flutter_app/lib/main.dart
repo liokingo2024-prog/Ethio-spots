@@ -366,12 +366,15 @@ class _ShellState extends State<Shell> {
       child: wideScreen(context)
           ? Scaffold(
               key: scaffoldKey,
-              body: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  AppSidebar(d, destinations, index, select),
-                  Expanded(child: SafeArea(bottom: false, child: pages)),
-                ],
+              body: SafeArea(
+                bottom: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TopNav(d, destinations, index, select),
+                    Expanded(child: pages),
+                  ],
+                ),
               ),
             )
           : Scaffold(
