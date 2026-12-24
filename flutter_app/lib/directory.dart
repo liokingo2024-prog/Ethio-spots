@@ -6,7 +6,11 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:supabase_flutter/supabase_flutter.dart'
-    show SupabaseClient, SignOutScope;
+    show
+        PostgresChangeEvent,
+        RealtimeChannel,
+        SignOutScope,
+        SupabaseClient;
 import 'package:uuid/uuid.dart';
 
 import 'ai_api.dart';
@@ -812,9 +816,16 @@ class Directory extends ChangeNotifier {
       return incoming;
     }
     final existing = talks[index];
+    final known = {for (final message in incoming.messages) message.id};
+    final kept = [
+      for (final message in existing.messages)
+        if (!known.contains(message.id)) message,
+    ];
     existing.messages
       ..clear()
-      ..addAll(incoming.messages);
+      ..addAll(incoming.messages)
+      ..addAll(kept)
+      ..sort((a, b) => a.at.compareTo(b.at));
     return existing;
   }
 
@@ -889,7 +900,10 @@ class Directory extends ChangeNotifier {
     }
     if (needsSignIn) return false;
     try {
-      talk.messages.add(await db.addTalkMessage(talk, body));
+      final message = await db.addTalkMessage(talk, body);
+      if (!talk.messages.any((known) => known.id == message.id)) {
+        talk.messages.add(message);
+      }
       _sortTalks();
       notifyListeners();
       return true;
@@ -938,6 +952,73 @@ class Directory extends ChangeNotifier {
       _sortTalks();
       notifyListeners();
     }
+  }
+
+  RealtimeChannel? _talksChannel;
+  String? _talksChannelFor;
+
+  // Streams new talks and messages for the signed-in account. Calling it again
+  // is a no-op, so pages can safely ask for it before opening a chat.
+  void watchTalks() {
+    final db = store;
+    final id = db?.userId;
+    if (db == null || id == null) return;
+    if (_talksChannel != null && _talksChannelFor == id) return;
+    unwatchTalks();
+    final channel = db.client
+        .channel('ethio-talks:$id')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.insert,
+          schema: 'public',
+          table: 'ethio_talk_messages',
+          callback: (payload) {
+            final row = payload.newRecord;
+            final talkId = row['talk_id'];
+            if (talkId is! String) return;
+            final TalkMessage message;
+            try {
+              message = SupabaseStore.talkMessage(row);
+            } catch (_) {
+              return;
+            }
+            if (!applyIncomingMessage(talkId, message)) refreshTalks();
+          },
+        )
+        .onPostgresChanges(
+          event: PostgresChangeEvent.insert,
+          schema: 'public',
+          table: 'ethio_talks',
+          callback: (payload) {
+            final talkId = payload.newRecord['id'];
+            if (talkId is String && talks.any((talk) => talk.id == talkId)) {
+              return;
+            }
+            refreshTalks();
+          },
+        );
+    _talksChannel = channel;
+    _talksChannelFor = id;
+    channel.subscribe();
+  }
+
+  void unwatchTalks() {
+    final channel = _talksChannel;
+    _talksChannel = null;
+    _talksChannelFor = null;
+    if (channel != null) store?.client.removeChannel(channel);
+  }
+
+  // Adds a message pushed by Realtime. Returns false when the talk is not
+  // loaded here yet so the caller can reload the inbox.
+  bool applyIncomingMessage(String talkId, TalkMessage message) {
+    final talk = talks.where((talk) => talk.id == talkId).firstOrNull;
+    if (talk == null) return false;
+    if (talk.messages.any((known) => known.id == message.id)) return true;
+    talk.messages.add(message);
+    talk.messages.sort((a, b) => a.at.compareTo(b.at));
+    _sortTalks();
+    notifyListeners();
+    return true;
   }
 
   Directory(this.prefs, {Embeddings? model, AiApi? api, this.store})
@@ -1277,7 +1358,9 @@ class Directory extends ChangeNotifier {
       } catch (_) {
         cloudError = 'Could not sign out. Try again.';
         notifyListeners();
+        return;
       }
+      unwatchTalks();
       return;
     }
     onboarded = false;

@@ -281,6 +281,7 @@ class SupabaseStore {
     d._sortTalks();
     d.onboarded = true;
     d.loadChats();
+    if (id != null) d.watchTalks();
   }
 
   Future<List<Talk>> loadTalks() async {

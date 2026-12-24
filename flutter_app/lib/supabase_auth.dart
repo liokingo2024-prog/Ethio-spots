@@ -114,7 +114,8 @@ class _SessionGate extends StatefulWidget {
 
 class _SessionGateState extends State<_SessionGate> {
   late final StreamSubscription<AuthState> events;
-  late Directory directory;
+  Directory? _directory;
+  Directory get directory => _directory!;
   bool loading = false, failed = false, recovery = false;
   bool signInFailed = false;
   @override
@@ -151,17 +152,18 @@ class _SessionGateState extends State<_SessionGate> {
   }
 
   void load({bool signInFailed = false}) async {
+    _directory?.unwatchTalks();
     final store = SupabaseStore(widget.client);
     final d = Directory(widget.prefs, store: store);
     setState(() {
       this.signInFailed = signInFailed && store.userId == null;
-      directory = d;
+      _directory = d;
       failed = false;
       loading = !recovery;
     });
     if (!loading) return;
     final ok = await d.refresh();
-    if (!mounted || directory != d) return;
+    if (!mounted || _directory != d) return;
     setState(() {
       failed = !ok;
       loading = false;
@@ -171,6 +173,7 @@ class _SessionGateState extends State<_SessionGate> {
 
   @override
   void dispose() {
+    _directory?.unwatchTalks();
     events.cancel();
     super.dispose();
   }

@@ -383,8 +383,11 @@ class _TalkPageState extends State<TalkPage> {
   void initState() {
     super.initState();
     if (d.online && !d.needsSignIn) {
+      d.watchTalks();
       d.refreshTalk(talk);
-      poll = Timer.periodic(const Duration(seconds: 4), (_) {
+      // Realtime delivers messages instantly; this slower check is a fallback
+      // for when the realtime channel is unavailable or reconnecting.
+      poll = Timer.periodic(const Duration(seconds: 10), (_) {
         if (mounted) d.refreshTalk(talk);
       });
     }

@@ -22,6 +22,34 @@ void main() {
     expect(second.listingName, 'Tomoca Coffee');
   });
 
+  test('incoming realtime messages merge once and stay sorted', () async {
+    SharedPreferences.setMockInitialValues({});
+    final d = Directory(await SharedPreferences.getInstance());
+    final tomoca = d.spots.firstWhere((s) => s.id == 'tomoca');
+    final talk = (await d.openTalk(tomoca))!;
+    final reply = TalkMessage(
+      id: 'remote-2',
+      senderId: 'shop-1',
+      body: 'Yes, we do.',
+      at: 2000,
+    );
+    final earlier = TalkMessage(
+      id: 'local-1',
+      senderId: 'local',
+      body: 'Do you have macchiato?',
+      at: 1000,
+    );
+
+    expect(d.applyIncomingMessage('missing', reply), isFalse);
+    expect(talk.messages, isEmpty);
+    expect(d.applyIncomingMessage(talk.id, reply), isTrue);
+    expect(d.applyIncomingMessage(talk.id, reply), isTrue);
+    expect(d.applyIncomingMessage(talk.id, earlier), isTrue);
+    expect(talk.messages.map((m) => m.id), ['local-1', 'remote-2']);
+    expect(talk.lastMessage?.body, 'Yes, we do.');
+    expect(d.talks, hasLength(1));
+  });
+
   test('talk messages ignore blanks, persist offline and clear on sign out', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
