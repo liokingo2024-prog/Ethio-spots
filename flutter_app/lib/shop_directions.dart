@@ -148,20 +148,23 @@ class _ShopDirectionsState extends State<ShopDirections>
   }
 
   Widget stop(
-    String letter,
+    String tag,
     String text,
     Color color, {
     bool editable = false,
   }) {
     final row = Row(
       children: [
-        CircleAvatar(
-          radius: 11,
-          backgroundColor: color,
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(11),
+          ),
           child: Text(
-            letter,
+            tag,
             textScaler: TextScaler.noScaling,
-            style: strong.copyWith(fontSize: 12, color: Colors.white),
+            style: strong.copyWith(fontSize: 11, color: Colors.white, height: 1),
           ),
         ),
         gutter,
@@ -328,7 +331,7 @@ class _ShopDirectionsState extends State<ShopDirections>
         ),
         if (shop.hasPin) ...[
           stop(
-            'A',
+            'You',
             usingDevice
                 ? 'My location'
                 : from?.name ??
@@ -336,7 +339,7 @@ class _ShopDirectionsState extends State<ShopDirections>
             _startColor,
             editable: true,
           ),
-          stop('B', shop.name, pine),
+          stop('Shop', shop.name, pine),
           const SizedBox(height: 12),
         ] else ...[
           const SizedBox(height: 8),
@@ -344,8 +347,8 @@ class _ShopDirectionsState extends State<ShopDirections>
             pin == null
                 ? 'Addis Ababa overview'
                 : usingDevice
-                ? 'A · My location'
-                : 'A · Starting point',
+                ? 'You · My location'
+                : 'You · Starting point',
             style: strong,
           ),
           const SizedBox(height: 8),

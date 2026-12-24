@@ -351,10 +351,10 @@ class _MapViewState extends State<MapView> {
                         ),
                       ),
                     ),
-                    _routePin(start, 'A', _startColor),
-                    _routePin(marker, 'B', pine),
+                    _routePin(start, 'You', _startColor),
+                    _routePin(marker, 'Shop', pine),
                   ] else if (showMarker && widget.personalPin)
-                    _routePin(marker, 'A', _startColor)
+                    _routePin(marker, 'You', _startColor)
                   else if (showMarker && widget.showPin)
                     Positioned(
                       left: marker.dx - 23,
@@ -585,29 +585,35 @@ class _MapPickerPageState extends State<MapPickerPage> {
 const _startColor = Color(0xff2259bf);
 
 Widget _routePin(Offset point, String label, Color color) => Positioned(
-  left: point.dx - 16,
-  top: point.dy - 36,
+  left: point.dx,
+  top: point.dy - 31,
   child: IgnorePointer(
-    child: Column(
-      children: [
-        Container(
-          width: 32,
-          height: 32,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: color,
-            border: Border.all(color: Colors.white, width: 2.5),
-            boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 5)],
+    child: FractionalTranslation(
+      translation: const Offset(-.5, 0),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              color: color,
+              border: Border.all(color: Colors.white, width: 2.5),
+              boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 5)],
+            ),
+            child: Text(
+              label,
+              textScaler: TextScaler.noScaling,
+              style: strong.copyWith(
+                color: Colors.white,
+                fontSize: 13,
+                height: 1,
+              ),
+            ),
           ),
-          child: Text(
-            label,
-            textScaler: TextScaler.noScaling,
-            style: strong.copyWith(color: Colors.white),
-          ),
-        ),
-        Container(width: 4, height: 5, color: color),
-      ],
+          Container(width: 4, height: 5, color: color),
+        ],
+      ),
     ),
   ),
 );

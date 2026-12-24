@@ -207,8 +207,8 @@ void main() {
       await t.pumpAndSettle();
       expect(find.textContaining('in a straight line'), findsOneWidget);
       final map = find.byType(MapView);
-      final a = find.descendant(of: map, matching: find.text('A'));
-      final b = find.descendant(of: map, matching: find.text('B'));
+      final a = find.descendant(of: map, matching: find.text('You'));
+      final b = find.descendant(of: map, matching: find.text('Shop'));
       final original = t.getCenter(a);
       expect(t.getRect(map).contains(original), isTrue);
       expect(t.getRect(map).contains(t.getCenter(b)), isTrue);
@@ -262,7 +262,7 @@ void main() {
     await t.pumpAndSettle();
     final rect = t.getRect(find.byType(MapView));
     expect(find.text('Museum'), findsOneWidget);
-    for (final label in ['A', 'B']) {
+    for (final label in ['You', 'Shop']) {
       final marker = find.descendant(
         of: find.byType(MapView),
         matching: find.text(label),
