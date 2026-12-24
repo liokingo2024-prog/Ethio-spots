@@ -116,22 +116,55 @@ void main() {
     await start(t, width: 1440);
     final chat = find.byType(FloatingActionButton);
     final grid = find.byType(SpotGrid);
-    final nav = find.byType(NavigationBar);
+    final sidebar = find.byType(AppSidebar);
+    final list = find
+        .descendant(of: find.byType(Discover), matching: find.byType(ListView))
+        .first;
+    expect(find.byType(NavigationBar), findsNothing);
+    expect(t.getRect(sidebar).left, 0);
+    expect(t.getRect(sidebar).top, 0);
+    expect(t.getRect(sidebar).bottom, 844);
+    expect(t.getRect(grid).left, greaterThanOrEqualTo(t.getRect(sidebar).right));
     expect(t.getRect(chat).right, t.getRect(grid).right);
-    expect(t.getRect(chat).right, lessThan(1440 - 100));
-    expect(t.widget<NavigationBar>(nav).backgroundColor, Colors.transparent);
-    expect(
-      t.getRect(find.byType(ListView).first).bottom,
-      greaterThan(t.getRect(nav).bottom),
-    );
-    await t.drag(find.byType(ListView).first, const Offset(0, -1800));
+    expect(t.getRect(chat).right, lessThan(1440 - 80));
+    expect(t.getRect(list).bottom, 844);
+    await t.drag(list, const Offset(0, -1800));
     await t.pumpAndSettle();
     expect(t.getRect(chat).right, t.getRect(grid).right);
     expect(t.getRect(grid).bottom, lessThan(t.getRect(chat).top));
     t.view.physicalSize = const Size(390, 844);
     await t.pumpAndSettle();
+    final nav = find.byType(NavigationBar);
+    expect(nav, findsOneWidget);
+    expect(sidebar, findsNothing);
+    expect(t.widget<NavigationBar>(nav).backgroundColor, Colors.transparent);
     expect(t.getRect(chat).right, t.getRect(grid).right);
     expect(t.getRect(chat).bottom, lessThan(t.getRect(nav).top));
+  });
+
+  testWidgets('Wide screens use a sidebar instead of the bottom bar', (
+    t,
+  ) async {
+    await start(t, width: 1440);
+    final sidebar = find.byType(AppSidebar);
+    expect(sidebar, findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.byTooltip('Open menu'), findsNothing);
+
+    await press(
+      t,
+      find.descendant(of: sidebar, matching: find.text('My listings')),
+    );
+    expect(find.text('Habesha Excellence'), findsOneWidget);
+    expect(find.text('Add listing'), findsOneWidget);
+
+    await press(t, find.descendant(of: sidebar, matching: find.text('Profile')));
+    expect(find.text('Guest explorer'), findsOneWidget);
+    expect(find.text('Your profile is stored on this device.'), findsOneWidget);
+
+    await press(t, find.descendant(of: sidebar, matching: find.text('Explore')));
+    expect(find.text('Entoto Park'), findsOneWidget);
+    expect(find.text('Explore Ethiopia'), findsOneWidget);
   });
 
   testWidgets('No API calls from typing or opening Explore chat', (t) async {

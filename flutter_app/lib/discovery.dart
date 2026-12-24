@@ -110,18 +110,22 @@ const categoryIcons = [
   Icons.emoji_food_beverage,
 ];
 
-Widget menuButton(BuildContext context, Directory d) => IconButton.filledTonal(
-  style: IconButton.styleFrom(
-    backgroundColor: Theme.of(
-      context,
-    ).colorScheme.primary.withValues(alpha: .1),
-    foregroundColor: Theme.of(context).colorScheme.primary,
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-  ),
-  tooltip: d.tr('Open menu', 'ምናሌውን ክፈት', 'Baafata bani'),
-  icon: const Icon(Icons.menu_rounded),
-  onPressed: () => Scaffold.of(context).openDrawer(),
-);
+Widget menuButton(BuildContext context, Directory d) => wideScreen(context)
+    ? const SizedBox.shrink()
+    : IconButton.filledTonal(
+        style: IconButton.styleFrom(
+          backgroundColor: Theme.of(
+            context,
+          ).colorScheme.primary.withValues(alpha: .1),
+          foregroundColor: Theme.of(context).colorScheme.primary,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+        ),
+        tooltip: d.tr('Open menu', 'ምናሌውን ክፈት', 'Baafata bani'),
+        icon: const Icon(Icons.menu_rounded),
+        onPressed: () => Scaffold.of(context).openDrawer(),
+      );
 
 class Discover extends StatefulWidget {
   final Directory data;
@@ -213,44 +217,58 @@ class _DiscoverState extends State<Discover> {
                     s.split(' / ').first.toLowerCase() != query,
               )
               .toList();
+    final wide = wideScreen(context);
+    final refresh = d.online
+        ? IconButton(
+            tooltip: 'Refresh listings',
+            onPressed: d.refreshing ? null : d.refresh,
+            icon: d.refreshing
+                ? const SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.refresh_rounded),
+          )
+        : null;
+    final heading = FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Text(
+        d.tr('Explore Ethiopia', 'ኢትዮጵያን ያስሱ', 'Itoophiyaa sakatta’i'),
+        style: display(wide ? 42 : 38),
+      ),
+    );
     return PageList(width: 1040, floatingButton: _chatButton(context), [
-      Row(
-        children: [
-          menuButton(context, d),
-          gutter,
-          Expanded(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                'Ethio-spots',
-                style: display(23).copyWith(color: scheme.primary),
+      if (wide) ...[
+        Row(
+          children: [
+            Expanded(child: heading),
+            if (refresh != null) ...[const SizedBox(width: 12), refresh],
+          ],
+        ),
+        space,
+      ] else ...[
+        Row(
+          children: [
+            menuButton(context, d),
+            gutter,
+            Expanded(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Ethio-spots',
+                  style: display(23).copyWith(color: scheme.primary),
+                ),
               ),
             ),
-          ),
-          if (d.online)
-            IconButton(
-              tooltip: 'Refresh listings',
-              onPressed: d.refreshing ? null : d.refresh,
-              icon: d.refreshing
-                  ? const SizedBox.square(
-                      dimension: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.refresh_rounded),
-            ),
-        ],
-      ),
-      space,
-      FittedBox(
-        fit: BoxFit.scaleDown,
-        alignment: Alignment.centerLeft,
-        child: Text(
-          d.tr('Explore Ethiopia', 'ኢትዮጵያን ያስሱ', 'Itoophiyaa sakatta’i'),
-          style: display(38),
+            if (refresh != null) refresh,
+          ],
         ),
-      ),
-      space,
+        space,
+        heading,
+        space,
+      ],
       TextField(
         controller: search,
         onChanged: (_) => setState(() {}),
@@ -430,8 +448,7 @@ class Collection extends StatelessWidget {
       space,
       Row(
         children: [
-          menuButton(context, d),
-          gutter,
+          if (!wideScreen(context)) ...[menuButton(context, d), gutter],
           Text(
             d.tr('Saved spots', 'የተቀመጡ ቦታዎች', 'Bakkeewwan kuufaman'),
             style: label.copyWith(color: scheme.primary),

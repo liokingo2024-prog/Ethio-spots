@@ -1514,7 +1514,8 @@ class _EditorState extends State<Editor> {
       child: Text(text, style: display(21)),
     );
     return Scaffold(
-      appBar: AppBar(
+      appBar: pageAppBar(
+        context,
         title: Text(
           old == null
               ? t(d, 'addListing')
@@ -1531,7 +1532,9 @@ class _EditorState extends State<Editor> {
                 padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
                 child: Center(
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 680),
+                    constraints: BoxConstraints(
+                      maxWidth: wideScreen(context) ? 860.0 : 680.0,
+                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -1621,7 +1624,9 @@ class _EditorState extends State<Editor> {
               top: false,
               child: Container(
                 width: double.infinity,
-                constraints: const BoxConstraints(maxWidth: 680),
+                constraints: BoxConstraints(
+                  maxWidth: wideScreen(context) ? 860.0 : 680.0,
+                ),
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
                 child: adding
                     ? Row(
@@ -1705,7 +1710,8 @@ class _HoursState extends State<Hours> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
+    appBar: pageAppBar(
+      context,
       title: Text(t(widget.d, 'businessHours')),
       actions: [
         TextButton(

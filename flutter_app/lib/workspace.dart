@@ -78,7 +78,10 @@ class _InboxState extends State<Inbox> {
           },
         );
         return Scaffold(
-          appBar: AppBar(title: Text(t(d, 'reviews'), style: display(24))),
+          appBar: pageAppBar(
+            context,
+            title: Text(t(d, 'reviews'), style: display(24)),
+          ),
           body: PageList([
             DropdownButtonFormField<String>(
               isExpanded: true,
@@ -162,7 +165,8 @@ class ShopActivity extends StatelessWidget {
           t(d, 'reviews'): reviews.length,
         };
         return Scaffold(
-          appBar: AppBar(
+          appBar: pageAppBar(
+            context,
             title: Row(
               children: [
                 _ShopIcon.activity(color: scheme.primary, size: 22),

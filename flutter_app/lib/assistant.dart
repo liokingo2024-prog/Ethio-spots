@@ -647,7 +647,8 @@ class _ShopAssistantState extends State<ShopAssistant> {
     final shop = selected;
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(
+      appBar: pageAppBar(
+        context,
         title: Row(
           children: [
             Container(
@@ -705,7 +706,9 @@ class _ShopAssistantState extends State<ShopAssistant> {
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 680),
+            constraints: BoxConstraints(
+              maxWidth: wideScreen(context) ? 860.0 : 680.0,
+            ),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 18),
               child: Column(

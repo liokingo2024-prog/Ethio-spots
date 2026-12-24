@@ -527,7 +527,7 @@ class _MapPickerPageState extends State<MapPickerPage> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: Text(widget.title)),
+      appBar: pageAppBar(context, title: Text(widget.title)),
       body: Column(
         children: [
           Expanded(

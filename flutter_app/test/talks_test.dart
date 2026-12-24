@@ -194,4 +194,60 @@ void main() {
     expect(talk.messages, hasLength(2));
     expect(talk.messages.last.senderId, 'local');
   });
+
+  testWidgets('Wide screens show the talk list and open chat side by side', (
+    t,
+  ) async {
+    t.view.physicalSize = const Size(1440, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    final d = Directory(await SharedPreferences.getInstance());
+    final tomoca = d.spots.firstWhere((s) => s.id == 'tomoca');
+    final entoto = d.spots.firstWhere((s) => s.id == 'entoto');
+    final talk = (await d.openTalk(tomoca))!;
+    await d.sendTalkMessage(talk, 'Do you have macchiato?');
+    await d.openTalk(entoto);
+
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: Talks(d))));
+    await t.pumpAndSettle();
+    expect(find.byType(TalkPage), findsOneWidget);
+    expect(find.byTooltip('Back'), findsNothing);
+
+    await t.tap(find.text('Tomoca Coffee').first);
+    await t.pumpAndSettle();
+    expect(find.text('Do you have macchiato?'), findsOneWidget);
+
+    await t.tap(find.text('Entoto Park').first);
+    await t.pumpAndSettle();
+    expect(find.byType(TalkPage), findsOneWidget);
+    expect(find.text('Do you have macchiato?'), findsNothing);
+    expect(find.text('No messages yet'), findsOneWidget);
+
+    await t.enterText(find.byType(TextField), 'Hello, when do you close?');
+    await t.tap(find.byTooltip('Send message'));
+    await t.pumpAndSettle();
+    expect(find.text('Hello, when do you close?'), findsOneWidget);
+    expect(
+      d.talks.firstWhere((talk) => talk.listingId == 'entoto').messages.last.body,
+      'Hello, when do you close?',
+    );
+  });
+
+  testWidgets('Wide screens prompt to pick a conversation when there are none', (
+    t,
+  ) async {
+    t.view.physicalSize = const Size(1440, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    final d = Directory(await SharedPreferences.getInstance());
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: Talks(d))));
+    await t.pumpAndSettle();
+    expect(find.text('No talks yet'), findsOneWidget);
+    expect(find.text('Select a conversation'), findsOneWidget);
+    expect(find.byType(TalkPage), findsNothing);
+  });
 }

@@ -96,7 +96,9 @@ class Details extends StatelessWidget {
           body: SafeArea(
             child: Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 720),
+                constraints: BoxConstraints(
+                  maxWidth: wideScreen(context) ? 860.0 : 720.0,
+                ),
                 child: NestedScrollView(
                   headerSliverBuilder: (context, _) => [
                     SliverAppBar(

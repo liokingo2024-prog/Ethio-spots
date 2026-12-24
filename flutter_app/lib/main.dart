@@ -37,6 +37,9 @@ const gold = Color(0xffedac34);
 const paper = Color(0xfffaf9f4);
 const space = SizedBox(height: 16);
 const gutter = SizedBox(width: 10);
+const desktopBreakpoint = 1100.0;
+bool wideScreen(BuildContext context) =>
+    MediaQuery.sizeOf(context).width >= desktopBreakpoint;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -186,6 +189,61 @@ void message(BuildContext context, String text) => ScaffoldMessenger.of(context)
 Future<T?> open<T>(BuildContext context, Widget page) =>
     Navigator.push<T>(context, MaterialPageRoute(builder: (_) => page));
 
+class _WideBar extends StatelessWidget implements PreferredSizeWidget {
+  final Widget title;
+  final List<Widget> actions;
+  final double top;
+  const _WideBar({
+    required this.title,
+    required this.actions,
+    required this.top,
+  });
+
+  @override
+  Size get preferredSize => Size.fromHeight(kToolbarHeight + top);
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.only(top: top),
+    child: SizedBox(
+      height: kToolbarHeight,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 860),
+          child: Row(
+            children: [
+              if (Navigator.of(context).canPop())
+                const BackButton()
+              else
+                const SizedBox(width: 12),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: title,
+                ),
+              ),
+              ...actions,
+              const SizedBox(width: 8),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+PreferredSizeWidget pageAppBar(
+  BuildContext context, {
+  required Widget title,
+  List<Widget>? actions,
+}) => wideScreen(context)
+    ? _WideBar(
+        title: title,
+        actions: actions ?? const [],
+        top: MediaQuery.paddingOf(context).top,
+      )
+    : AppBar(title: title, actions: actions);
+
 class PageList extends StatelessWidget {
   final List<Widget> children;
   final double width;
@@ -200,12 +258,14 @@ class PageList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const inset = 20.0;
+    final wide = wideScreen(context);
+    final maxWidth = wide && width == 680 ? 860.0 : width;
     final bottom = MediaQuery.paddingOf(context).bottom;
     final list = ListView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: EdgeInsets.fromLTRB(
         inset,
-        14,
+        wide ? 22 : 14,
         inset,
         bottom + (floatingButton == null ? 36 : 92),
       ),
@@ -219,7 +279,7 @@ class PageList extends StatelessWidget {
     return Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: width),
+        constraints: BoxConstraints(maxWidth: maxWidth),
         child: floatingButton == null
             ? list
             : Stack(
@@ -288,30 +348,39 @@ class _ShellState extends State<Shell> {
   Widget build(BuildContext context) {
     final d = widget.data;
     final destinations = _destinations(d);
+    final pages = IndexedStack(
+      index: index,
+      children: [
+        Discover(d),
+        Talks(d),
+        Collection(d, () => select(0)),
+        MyListings(d),
+        Settings(d),
+      ],
+    );
     return PopScope(
       canPop: index == 0,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) select(0);
       },
-      child: Scaffold(
-        key: scaffoldKey,
-        extendBody: true,
-        drawer: _AppDrawer(d, destinations, index, select),
-        body: SafeArea(
-          bottom: false,
-          child: IndexedStack(
-            index: index,
-            children: [
-              Discover(d),
-              Talks(d),
-              Collection(d, () => select(0)),
-              MyListings(d),
-              Settings(d),
-            ],
-          ),
-        ),
-        bottomNavigationBar: _AppNavigation(destinations, index, select),
-      ),
+      child: wideScreen(context)
+          ? Scaffold(
+              key: scaffoldKey,
+              body: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  AppSidebar(d, destinations, index, select),
+                  Expanded(child: SafeArea(bottom: false, child: pages)),
+                ],
+              ),
+            )
+          : Scaffold(
+              key: scaffoldKey,
+              extendBody: true,
+              drawer: _AppDrawer(d, destinations, index, select),
+              body: SafeArea(bottom: false, child: pages),
+              bottomNavigationBar: _AppNavigation(destinations, index, select),
+            ),
     );
   }
 }

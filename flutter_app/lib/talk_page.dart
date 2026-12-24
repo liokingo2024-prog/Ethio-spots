@@ -69,207 +69,340 @@ String _talkPreview(Directory d, Talk talk) {
   return mine ? '${d.tr('You', 'እርስዎ', 'Ati')}: $body' : body;
 }
 
-class Talks extends StatelessWidget {
+class Talks extends StatefulWidget {
   final Directory d;
   const Talks(this.d, {super.key});
+
+  @override
+  State<Talks> createState() => _TalksState();
+}
+
+class _TalksState extends State<Talks> {
+  String? selected;
+
+  Directory get d => widget.d;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: d,
     builder: (context, _) {
       final scheme = Theme.of(context).colorScheme;
-      final title = d.tr('Talks', 'ውይይቶች', 'Haasawaa');
-      if (d.needsSignIn) {
-        return PageList([
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              menuButton(context, d),
-              gutter,
-              Expanded(
-                child: Text(
-                  title,
-                  style: display(27),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
+      if (d.needsSignIn) return _signIn(context, scheme);
+      if (wideScreen(context)) return _wide(context, scheme);
+      return _narrow(context, scheme);
+    },
+  );
+
+  Widget _signIn(BuildContext context, ColorScheme scheme) {
+    final title = d.tr('Talks', 'ውይይቶች', 'Haasawaa');
+    return PageList(width: wideScreen(context) ? 520.0 : 680.0, [
+      const SizedBox(height: 8),
+      Row(
+        children: [
+          if (!wideScreen(context)) ...[menuButton(context, d), gutter],
+          Expanded(
+            child: Text(
+              title,
+              style: display(27),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
-          space,
-          Panel(
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Icon(Icons.forum_outlined, size: 48, color: gold),
-                space,
-                Text(
-                  d.tr(
+        ],
+      ),
+      space,
+      Panel(
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Icon(Icons.forum_outlined, size: 48, color: gold),
+            space,
+            Text(
+              d.tr(
+                'Sign in to talk to shops and services.',
+                'ከሱቆችና አገልግሎቶች ጋር ለመነጋገር ይግቡ።',
+                'Sookii fi tajaajilawwan waliin haasa’uuf seeni.',
+              ),
+              textAlign: TextAlign.center,
+            ),
+            space,
+            FilledButton.icon(
+              onPressed: () => open(
+                context,
+                SignInPage(
+                  client: d.store!.client,
+                  reason: d.tr(
                     'Sign in to talk to shops and services.',
                     'ከሱቆችና አገልግሎቶች ጋር ለመነጋገር ይግቡ።',
                     'Sookii fi tajaajilawwan waliin haasa’uuf seeni.',
                   ),
-                  textAlign: TextAlign.center,
                 ),
-                space,
-                FilledButton.icon(
-                  onPressed: () => open(
-                    context,
-                    SignInPage(
-                      client: d.store!.client,
-                      reason: d.tr(
-                        'Sign in to talk to shops and services.',
-                        'ከሱቆችና አገልግሎቶች ጋር ለመነጋገር ይግቡ።',
-                        'Sookii fi tajaajilawwan waliin haasa’uuf seeni.',
-                      ),
-                    ),
-                  ),
-                  icon: const Icon(Icons.login_rounded),
-                  label: Text(d.tr('Sign in', 'ግባ', 'Seeni')),
-                ),
-              ],
-            ),
-          ),
-        ]);
-      }
-      return PageList([
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            menuButton(context, d),
-            gutter,
-            Expanded(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(title, style: display(27)),
               ),
+              icon: const Icon(Icons.login_rounded),
+              label: Text(d.tr('Sign in', 'ግባ', 'Seeni')),
             ),
-            if (d.online)
-              IconButton.filledTonal(
-                tooltip: d.tr('Refresh talks', 'ውይይቶችን አድስ', 'Haasawa haaromsi'),
-                style: IconButton.styleFrom(
-                  backgroundColor: scheme.primary.withValues(alpha: .1),
-                  foregroundColor: scheme.primary,
-                  disabledBackgroundColor: scheme.primary.withValues(
-                    alpha: .05,
-                  ),
-                  disabledForegroundColor: scheme.primary.withValues(
-                    alpha: .5,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                onPressed: d.loadingTalks ? null : () => d.refreshTalks(),
-                icon: d.loadingTalks
-                    ? const SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.refresh_rounded),
-              ),
           ],
         ),
-        const SizedBox(height: 4),
-        Text(
-          d.tr(
-            'Your conversations with shops and services',
-            'ከሱቆችና አገልግሎቶች ጋር ያሉዎት ውይይቶች',
-            'Haasawaa sookii fi tajaajilawwan waliin qabdan',
-          ),
-          style: strong.copyWith(
-            fontSize: 13,
-            fontWeight: FontWeight.w500,
-            fontVariations: const [FontVariation('wght', 500)],
-            color: scheme.onSurfaceVariant,
+      ),
+    ]);
+  }
+
+  Widget _header(BuildContext context, ColorScheme scheme) {
+    final title = d.tr('Talks', 'ውይይቶች', 'Haasawaa');
+    return Row(
+      children: [
+        if (!wideScreen(context)) ...[menuButton(context, d), gutter],
+        Expanded(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(title, style: display(27)),
           ),
         ),
-        space,
-        if (d.talksFailed)
-          Panel(
-            Column(
+        if (d.online)
+          IconButton.filledTonal(
+            tooltip: d.tr('Refresh talks', 'ውይይቶችን አድስ', 'Haasawa haaromsi'),
+            style: IconButton.styleFrom(
+              backgroundColor: scheme.primary.withValues(alpha: .1),
+              foregroundColor: scheme.primary,
+              disabledBackgroundColor: scheme.primary.withValues(alpha: .05),
+              disabledForegroundColor: scheme.primary.withValues(alpha: .5),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
+            onPressed: d.loadingTalks ? null : () => d.refreshTalks(),
+            icon: d.loadingTalks
+                ? const SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.refresh_rounded),
+          ),
+      ],
+    );
+  }
+
+  Widget _subtitle(BuildContext context, ColorScheme scheme) => Text(
+    d.tr(
+      'Your conversations with shops and services',
+      'ከሱቆችና አገልግሎቶች ጋር ያሉዎት ውይይቶች',
+      'Haasawaa sookii fi tajaajilawwan waliin qabdan',
+    ),
+    style: strong.copyWith(
+      fontSize: 13,
+      fontWeight: FontWeight.w500,
+      fontVariations: const [FontVariation('wght', 500)],
+      color: scheme.onSurfaceVariant,
+    ),
+  );
+
+  Widget? _status(BuildContext context, ColorScheme scheme) {
+    if (d.talksFailed) {
+      return Panel(
+        Column(
+          children: [
+            const Icon(Icons.cloud_off_rounded, size: 44, color: gold),
+            space,
+            Text(
+              d.tr(
+                'Could not load your talks.',
+                'ውይይቶችዎን መጫን አልተቻለም።',
+                'Haasawaa keessan fe’uu hin danda’amne.',
+              ),
+              textAlign: TextAlign.center,
+              style: strong,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              d.tr(
+                'Check your connection and try again.',
+                'ግንኙነትዎን ያረጋግጡና እንደገና ይሞክሩ።',
+                'Walitti hidhamiinsa keessan mirkaneessaa irra deebi’aa yaalaa.',
+              ),
+              textAlign: TextAlign.center,
+              style: TextStyle(color: scheme.onSurfaceVariant),
+            ),
+            space,
+            FilledButton.icon(
+              onPressed: d.loadingTalks ? null : () => d.refreshTalks(),
+              icon: const Icon(Icons.refresh_rounded),
+              label: Text(d.tr('Retry', 'እንደገና ይሞክሩ', 'Irra deebi’i')),
+            ),
+          ],
+        ),
+      );
+    }
+    if (d.talks.isEmpty) {
+      return Panel(
+        Column(
+          children: [
+            space,
+            CircleAvatar(
+              radius: 30,
+              backgroundColor: scheme.primary.withValues(alpha: .1),
+              child: Icon(
+                Icons.forum_outlined,
+                size: 28,
+                color: scheme.primary,
+              ),
+            ),
+            space,
+            Text(
+              d.tr(
+                'No talks yet',
+                'እስካሁን ውይይት የለም',
+                'Hanga ammaatti haasawaan hin jiru',
+              ),
+              textAlign: TextAlign.center,
+              style: display(22),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              d.tr(
+                'Open a listing and tap Talk to start a chat with a shop or service.',
+                'ዝርዝር ይክፈቱና Talk ን ተጭነው ከሱቅ ወይም ከአገልግሎት ጋር ውይይት ይጀምሩ።',
+                'Tarree banaa Talk tuquun sookii ykn tajaajila waliin haasawa jalqabaa.',
+              ),
+              textAlign: TextAlign.center,
+              style: TextStyle(color: scheme.onSurfaceVariant, height: 1.4),
+            ),
+            space,
+          ],
+        ),
+      );
+    }
+    return null;
+  }
+
+  Widget _narrow(BuildContext context, ColorScheme scheme) {
+    final status = _status(context, scheme);
+    return PageList([
+      const SizedBox(height: 8),
+      _header(context, scheme),
+      const SizedBox(height: 4),
+      _subtitle(context, scheme),
+      space,
+      if (status != null)
+        status
+      else
+        ...d.talks.map((talk) => _TalkTile(d: d, talk: talk)),
+    ]);
+  }
+
+  Widget _wide(BuildContext context, ColorScheme scheme) {
+    final status = _status(context, scheme);
+    final talks = d.talks;
+    final current = status != null
+        ? null
+        : talks.where((talk) => talk.id == selected).firstOrNull ??
+              talks.firstOrNull;
+    final hairline = scheme.outlineVariant.withValues(alpha: .35);
+    return SizedBox.expand(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            width: 344,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Icon(Icons.cloud_off_rounded, size: 44, color: gold),
-                space,
-                Text(
-                  d.tr(
-                    'Could not load your talks.',
-                    'ውይይቶችዎን መጫን አልተቻለም።',
-                    'Haasawaa keessan fe’uu hin danda’amne.',
-                  ),
-                  textAlign: TextAlign.center,
-                  style: strong,
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 22, 16, 4),
+                  child: _header(context, scheme),
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  d.tr(
-                    'Check your connection and try again.',
-                    'ግንኙነትዎን ያረጋግጡና እንደገና ይሞክሩ።',
-                    'Walitti hidhamiinsa keessan mirkaneessaa irra deebi’aa yaalaa.',
-                  ),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: scheme.onSurfaceVariant),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
+                  child: _subtitle(context, scheme),
                 ),
-                space,
-                FilledButton.icon(
-                  onPressed: d.loadingTalks ? null : () => d.refreshTalks(),
-                  icon: const Icon(Icons.refresh_rounded),
-                  label: Text(
-                    d.tr('Retry', 'እንደገና ይሞክሩ', 'Irra deebi’i'),
-                  ),
+                Divider(height: 1, thickness: 1, color: hairline),
+                Expanded(
+                  child: status != null
+                      ? SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+                          child: status,
+                        )
+                      : ListView(
+                          padding: const EdgeInsets.fromLTRB(14, 14, 14, 24),
+                          children: [
+                            for (final talk in talks)
+                              _TalkTile(
+                                d: d,
+                                talk: talk,
+                                selected: talk.id == current?.id,
+                                onTap: () =>
+                                    setState(() => selected = talk.id),
+                              ),
+                          ],
+                        ),
                 ),
               ],
             ),
-          )
-        else if (d.talks.isEmpty)
-          Panel(
-            Column(
-              children: [
-                space,
-                CircleAvatar(
-                  radius: 30,
-                  backgroundColor: scheme.primary.withValues(alpha: .1),
-                  child: Icon(
-                    Icons.forum_outlined,
-                    size: 28,
-                    color: scheme.primary,
+          ),
+          VerticalDivider(width: 1, thickness: 1, color: hairline),
+          Expanded(
+            child: current == null
+                ? _placeholder(context, scheme)
+                : TalkPage(
+                    d,
+                    current,
+                    embedded: true,
+                    key: ValueKey(current.id),
                   ),
-                ),
-                space,
-                Text(
-                  d.tr(
-                    'No talks yet',
-                    'እስካሁን ውይይት የለም',
-                    'Hanga ammaatti haasawaan hin jiru',
-                  ),
-                  style: display(22),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  d.tr(
-                    'Open a listing and tap Talk to start a chat with a shop or service.',
-                    'ዝርዝር ይክፈቱና Talk ን ተጭነው ከሱቅ ወይም ከአገልግሎት ጋር ውይይት ይጀምሩ።',
-                    'Tarree banaa Talk tuquun sookii ykn tajaajila waliin haasawa jalqabaa.',
-                  ),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: scheme.onSurfaceVariant, height: 1.4),
-                ),
-                space,
-              ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _placeholder(BuildContext context, ColorScheme scheme) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          CircleAvatar(
+            radius: 32,
+            backgroundColor: scheme.primary.withValues(alpha: .1),
+            child: Icon(
+              Icons.forum_outlined,
+              size: 28,
+              color: scheme.primary,
             ),
-          )
-        else
-          ...d.talks.map((talk) => _TalkTile(d: d, talk: talk)),
-      ]);
-    },
+          ),
+          space,
+          Text(
+            d.tr('Select a conversation', 'ውይይት ይምረጡ', 'Haasawa filadhaa'),
+            textAlign: TextAlign.center,
+            style: display(23),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            d.tr(
+              'Pick a chat from the list to read and reply.',
+              'ለማንበብና ለመመለስ ከዝርዝሩ ውይይት ይምረጡ።',
+              'Dubbisuufi deebisuuf haasawa tarree irraa filadhaa.',
+            ),
+            textAlign: TextAlign.center,
+            style: TextStyle(color: scheme.onSurfaceVariant, height: 1.4),
+          ),
+        ],
+      ),
+    ),
   );
 }
 
 class _TalkTile extends StatelessWidget {
   final Directory d;
   final Talk talk;
-  const _TalkTile({required this.d, required this.talk});
+  final bool selected;
+  final VoidCallback? onTap;
+  const _TalkTile({
+    required this.d,
+    required this.talk,
+    this.selected = false,
+    this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -278,17 +411,21 @@ class _TalkTile extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
-        color: scheme.surface,
+        color: selected
+            ? scheme.primary.withValues(alpha: .1)
+            : scheme.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
           side: BorderSide(
-            color: scheme.outlineVariant.withValues(alpha: .35),
+            color: selected
+                ? scheme.primary.withValues(alpha: .45)
+                : scheme.outlineVariant.withValues(alpha: .35),
           ),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           borderRadius: BorderRadius.circular(18),
-          onTap: () => open(context, TalkPage(d, talk)),
+          onTap: onTap ?? () => open(context, TalkPage(d, talk)),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
             child: Row(
@@ -391,7 +528,8 @@ class _TalkAvatar extends StatelessWidget {
 class TalkPage extends StatefulWidget {
   final Directory d;
   final Talk talk;
-  const TalkPage(this.d, this.talk, {super.key});
+  final bool embedded;
+  const TalkPage(this.d, this.talk, {super.key, this.embedded = false});
 
   @override
   State<TalkPage> createState() => _TalkPageState();
@@ -463,25 +601,27 @@ class _TalkPageState extends State<TalkPage> {
       scheme.primary.withValues(alpha: .05),
       Theme.of(context).scaffoldBackgroundColor,
     );
-    return Scaffold(
-      backgroundColor: canvas,
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
-            child: ListenableBuilder(
-              listenable: d,
-              builder: (context, _) => Column(
-                children: [
-                  _header(context),
-                  Expanded(child: _messages(context)),
-                  _composer(context),
-                ],
-              ),
-            ),
+    final column = Center(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: wideScreen(context) ? 860.0 : 720.0,
+        ),
+        child: ListenableBuilder(
+          listenable: d,
+          builder: (context, _) => Column(
+            children: [
+              _header(context),
+              Expanded(child: _messages(context)),
+              _composer(context),
+            ],
           ),
         ),
       ),
+    );
+    if (widget.embedded) return ColoredBox(color: canvas, child: column);
+    return Scaffold(
+      backgroundColor: canvas,
+      body: SafeArea(child: column),
     );
   }
 
@@ -495,7 +635,12 @@ class _TalkPageState extends State<TalkPage> {
         ? talk.listingName
         : '${listing.category} · ${listing.isService ? listing.locationLabel : listing.area}';
     return Container(
-      padding: const EdgeInsets.fromLTRB(4, 2, 16, 8),
+      padding: EdgeInsets.fromLTRB(
+        widget.embedded ? 16 : 4,
+        widget.embedded ? 10 : 2,
+        16,
+        8,
+      ),
       decoration: BoxDecoration(
         border: Border(
           bottom: BorderSide(
@@ -505,7 +650,7 @@ class _TalkPageState extends State<TalkPage> {
       ),
       child: Row(
         children: [
-          BackButton(color: scheme.onSurface),
+          if (!widget.embedded) BackButton(color: scheme.onSurface),
           _TalkAvatar(d: d, talk: talk, radius: 20),
           const SizedBox(width: 11),
           Expanded(

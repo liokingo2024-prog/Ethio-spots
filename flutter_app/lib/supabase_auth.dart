@@ -194,7 +194,7 @@ class _SessionGateState extends State<_SessionGate> {
         theme: ThemeData(colorSchemeSeed: pine),
         home: Scaffold(
           body: SafeArea(
-            child: PageList([
+            child: PageList(width: 520, [
               _AccountForm(
                 widget.client,
                 onRecovered: () {
@@ -484,9 +484,9 @@ class SignInPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(appBarTitle, style: strong)),
+    appBar: pageAppBar(context, title: Text(appBarTitle, style: strong)),
     body: SafeArea(
-      child: PageList([
+      child: PageList(width: 520, [
         if (reason.isNotEmpty) ...[
           Text(reason, style: strong.copyWith(fontSize: 15)),
           space,
