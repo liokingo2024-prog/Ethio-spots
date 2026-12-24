@@ -810,60 +810,119 @@ class _TalkPageState extends State<TalkPage> {
 
   Widget _composer(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final shape = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(24),
-      borderSide: BorderSide(color: scheme.outlineVariant.withValues(alpha: .5)),
-    );
-    return Container(
-      decoration: BoxDecoration(
-        border: Border(
-          top: BorderSide(
-            color: scheme.outlineVariant.withValues(alpha: .3),
-          ),
+    final radius = BorderRadius.circular(28);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: .07),
+              blurRadius: 16,
+              offset: const Offset(0, 4),
+            ),
+          ],
         ),
-      ),
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Expanded(
-            child: TextField(
-              controller: input,
-              minLines: 1,
-              maxLines: 5,
-              maxLength: 2000,
-              textCapitalization: TextCapitalization.sentences,
-              textInputAction: TextInputAction.send,
-              onSubmitted: (_) => send(),
-              decoration: InputDecoration(
-                hintText: d.tr('Message…', 'መልእክት…', 'Ergaa…'),
-                counterText: '',
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 12,
+        child: ClipRRect(
+          borderRadius: radius,
+          child: BackdropFilter(
+            filter: ImageFilter.compose(
+              inner: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+              outer: ColorFilter.mode(
+                pageBackground(context).withValues(alpha: .62),
+                BlendMode.srcOver,
+              ),
+            ),
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(8, 6, 6, 6),
+              decoration: BoxDecoration(
+                borderRadius: radius,
+                border: Border.all(
+                  color: scheme.outlineVariant.withValues(alpha: .45),
                 ),
-                border: shape,
-                enabledBorder: shape,
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(24),
-                  borderSide: BorderSide(color: scheme.primary, width: 1.5),
-                ),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: input,
+                      minLines: 1,
+                      maxLines: 5,
+                      maxLength: 2000,
+                      textCapitalization: TextCapitalization.sentences,
+                      textInputAction: TextInputAction.send,
+                      onSubmitted: (_) => send(),
+                      cursorColor: scheme.primary,
+                      style: TextStyle(
+                        fontSize: 15,
+                        height: 1.35,
+                        color: scheme.onSurface,
+                      ),
+                      decoration: InputDecoration(
+                        hintText: d.tr('Message…', 'መልእክት…', 'Ergaa…'),
+                        counterText: '',
+                        filled: false,
+                        isDense: true,
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        contentPadding: const EdgeInsets.fromLTRB(
+                          14,
+                          12,
+                          8,
+                          12,
+                        ),
+                        hintStyle: TextStyle(
+                          fontSize: 15,
+                          color: scheme.onSurfaceVariant.withValues(alpha: .75),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  ValueListenableBuilder<TextEditingValue>(
+                    valueListenable: input,
+                    builder: (context, value, _) {
+                      final active = value.text.trim().isNotEmpty;
+                      return IconButton(
+                        tooltip: d.tr(
+                          'Send message',
+                          'መልእክት ላክ',
+                          'Ergaa ergi',
+                        ),
+                        onPressed: send,
+                        style: IconButton.styleFrom(
+                          backgroundColor: active
+                              ? scheme.primary
+                              : scheme.primary.withValues(alpha: .12),
+                          foregroundColor: active
+                              ? scheme.onPrimary
+                              : scheme.primary.withValues(alpha: .45),
+                          minimumSize: const Size(44, 44),
+                          maximumSize: const Size(44, 44),
+                          padding: EdgeInsets.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          shape: const CircleBorder(),
+                        ),
+                        icon: sending
+                            ? SizedBox.square(
+                                dimension: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: scheme.onPrimary,
+                                ),
+                              )
+                            : const Icon(Icons.arrow_upward_rounded, size: 22),
+                      );
+                    },
+                  ),
+                ],
               ),
             ),
           ),
-          const SizedBox(width: 8),
-          IconButton.filled(
-            tooltip: d.tr('Send message', 'መልእክት ላክ', 'Ergaa ergi'),
-            onPressed: sending ? null : send,
-            style: IconButton.styleFrom(
-              backgroundColor: scheme.primary,
-              foregroundColor: scheme.onPrimary,
-              minimumSize: const Size(46, 46),
-            ),
-            icon: const Icon(Icons.send_rounded, size: 20),
-          ),
-        ],
+        ),
       ),
     );
   }

@@ -113,6 +113,35 @@ void main() {
     expect(d.talks, hasLength(1));
   });
 
+  testWidgets('Composer send button dims when empty and lights up while typing', (
+    t,
+  ) async {
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    final d = Directory(await SharedPreferences.getInstance());
+    final tomoca = d.spots.firstWhere((s) => s.id == 'tomoca');
+    final talk = (await d.openTalk(tomoca))!;
+    await t.pumpWidget(MaterialApp(home: TalkPage(d, talk)));
+    await t.pumpAndSettle();
+    final send = find.byTooltip('Send message');
+    final button = find.ancestor(of: send, matching: find.byType(IconButton));
+    final scheme = Theme.of(t.element(find.byType(TalkPage))).colorScheme;
+    Color? background() =>
+        t.widget<IconButton>(button).style?.backgroundColor?.resolve({});
+    expect(background(), isNot(scheme.primary));
+    await t.enterText(find.byType(TextField), 'Hi');
+    await t.pump();
+    expect(background(), scheme.primary);
+    expect(find.byIcon(Icons.arrow_upward_rounded), findsOneWidget);
+    await t.tap(send);
+    await t.pumpAndSettle();
+    expect(background(), isNot(scheme.primary));
+    expect(find.text('Hi'), findsOneWidget);
+  });
+
   testWidgets('Talks tab lists conversations and opens the chat', (t) async {
     t.view.physicalSize = const Size(390, 844);
     t.view.devicePixelRatio = 1;
