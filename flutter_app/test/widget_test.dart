@@ -66,14 +66,23 @@ void main() {
     await press(t, find.byTooltip('Unsave Tomoca Coffee'));
     expect(find.text('No spots saved yet'), findsOneWidget);
   });
-  testWidgets('Profile and drawer have no provider settings', (t) async {
+  testWidgets('Profile page from the drawer has no provider settings', (
+    t,
+  ) async {
     await start(t);
+    expect(find.widgetWithText(NavigationDestination, 'Profile'), findsNothing);
+    expect(find.byType(NavigationDestination), findsNWidgets(4));
     await press(t, find.byTooltip('Open menu'));
     expect(find.text('AI settings'), findsNothing);
     await press(t, find.widgetWithText(ListTile, 'Profile'));
+    expect(find.text('Guest explorer'), findsOneWidget);
     expect(find.text('Dark mode'), findsOneWidget);
     expect(find.text('AI settings'), findsNothing);
     expect(find.textContaining('Connect an API'), findsNothing);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.text('Explore Ethiopia'), findsOneWidget);
   });
   testWidgets('Explore chat floats above the tabs and stays usable on scroll', (
     t,
@@ -604,9 +613,19 @@ void main() {
     final background = find.byType(AppBackground);
     expect(background, findsOneWidget);
     expect(t.widget<AppBackground>(background).dark, isFalse);
-    await press(t, find.text('Profile'));
+    await press(t, find.byTooltip('Open menu'));
+    await press(t, find.widgetWithText(ListTile, 'Profile'));
+    expect(find.text('Guest explorer'), findsOneWidget);
     await press(t, find.text('Dark mode'));
     expect(Directory(d.prefs).dark, isTrue);
+    expect(
+      t
+          .widget<SwitchListTile>(
+            find.widgetWithText(SwitchListTile, 'Dark mode'),
+          )
+          .value,
+      isTrue,
+    );
     expect(t.widget<AppBackground>(background).dark, isTrue);
   });
 
@@ -627,13 +646,13 @@ void main() {
   });
   testWidgets('Amharic and Oromo navigation persist', (t) async {
     final d = await start(t, width: 360);
-    await press(t, find.text('Profile'));
+    await press(t, find.byTooltip('Open menu'));
     await press(t, find.text('English'));
     await press(t, find.text('አማርኛ').last);
-    expect(find.text('ያስሱ'), findsOneWidget);
+    expect(find.text('ያስሱ'), findsNWidgets(2));
     await press(t, find.text('አማርኛ'));
     await press(t, find.text('Afaan Oromoo').last);
-    expect(find.text('Kuufame'), findsOneWidget);
+    expect(find.text('Kuufame'), findsNWidgets(2));
     expect(Directory(d.prefs).language, 2);
   });
   testWidgets('Shop search and visibility filters combine and reset', (
@@ -799,9 +818,16 @@ void main() {
         isTrue,
       );
       await press(t, find.widgetWithText(ListTile, 'Profile'));
+      expect(find.text('Guest explorer'), findsOneWidget);
+      expect(
+        find.text('Your profile is stored on this device.'),
+        findsOneWidget,
+      );
+      await t.pageBack();
+      await t.pumpAndSettle();
       expect(
         t.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
-        4,
+        2,
       );
     },
   );
@@ -822,7 +848,8 @@ void main() {
     expect(find.text('Qindaa’ina AI'), findsNothing);
     await press(t, find.byTooltip('Baafata cufi'));
     expect(find.text('Itoophiyaa sakatta’i'), findsOneWidget);
-    await press(t, find.widgetWithText(NavigationDestination, 'Eenyummaa'));
+    await press(t, find.byTooltip('Baafata bani'));
+    await press(t, find.widgetWithText(ListTile, 'Eenyummaa'));
     expect(find.text('Afaan Oromoo'), findsOneWidget);
     expect(t.takeException(), isNull);
   });

@@ -404,7 +404,7 @@ class _ShellState extends State<Shell> {
   @override
   void initState() {
     super.initState();
-    index = widget.data.landingTab.clamp(0, 4);
+    index = widget.data.landingTab.clamp(0, 3);
     widget.data.landingTab = 0;
     if (widget.signInFailed && widget.data.store != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -421,7 +421,13 @@ class _ShellState extends State<Shell> {
     }
   }
 
-  void select(int i) => setState(() => index = i);
+  void select(int i) {
+    if (i == 4 && !wideScreen(context)) {
+      open(context, ProfilePage(widget.data));
+      return;
+    }
+    setState(() => index = i);
+  }
   @override
   Widget build(BuildContext context) {
     final d = widget.data;
@@ -460,7 +466,11 @@ class _ShellState extends State<Shell> {
               extendBody: true,
               drawer: _AppDrawer(d, destinations, index, select),
               body: SafeArea(bottom: false, child: pages),
-              bottomNavigationBar: _AppNavigation(destinations, index, select),
+              bottomNavigationBar: _AppNavigation(
+                destinations.take(4).toList(),
+                index,
+                select,
+              ),
             ),
     );
   }
@@ -468,7 +478,8 @@ class _ShellState extends State<Shell> {
 
 class Settings extends StatelessWidget {
   final Directory d;
-  const Settings(this.d, {super.key});
+  final bool showHeading;
+  const Settings(this.d, {super.key, this.showHeading = true});
 
   String get _name => d.needsSignIn
       ? 'Guest explorer'
@@ -505,9 +516,11 @@ class Settings extends StatelessWidget {
       color: scheme.outlineVariant.withValues(alpha: .35),
     );
     return PageList([
-      space,
-      Text(d.tr('Profile', 'መገለጫ', 'Eenyummaa'), style: display(36)),
-      space,
+      if (showHeading) ...[
+        space,
+        Text(d.tr('Profile', 'መገለጫ', 'Eenyummaa'), style: display(36)),
+        space,
+      ],
       Container(
         padding: const EdgeInsets.all(20),
         margin: const EdgeInsets.only(bottom: 12),
@@ -751,6 +764,23 @@ class Settings extends StatelessWidget {
       ),
     ]);
   }
+}
+
+class ProfilePage extends StatelessWidget {
+  final Directory d;
+  const ProfilePage(this.d, {super.key});
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: d,
+    builder: (context, _) => Scaffold(
+      appBar: pageAppBar(
+        context,
+        title: Text(d.tr('Profile', 'መገለጫ', 'Eenyummaa'), style: display(24)),
+      ),
+      body: Settings(d, showHeading: false),
+    ),
+  );
 }
 
 Future<String?> ask(
