@@ -47,6 +47,40 @@ class SpotImage extends StatelessWidget {
   }
 }
 
+class SpotHero extends StatelessWidget {
+  final Spot spot;
+  const SpotHero(this.spot, {super.key});
+  @override
+  Widget build(BuildContext context) {
+    if (spot.image.isEmpty) return SpotImage(spot);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final roomy = constraints.maxHeight >= 160;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            const ColoredBox(color: pine),
+            // A blurred copy fills the frame so the whole photo can sit inside
+            // it without cropping people out of tall uploads.
+            ClipRect(
+              child: ImageFiltered(
+                imageFilter: ImageFilter.blur(sigmaX: 26, sigmaY: 26),
+                child: Transform.scale(
+                  scale: 1.3,
+                  child: listingPhoto(spot.image, fit: BoxFit.cover),
+                ),
+              ),
+            ),
+            const ColoredBox(color: Color(0x47101a16)),
+            if (roomy)
+              Center(child: listingPhoto(spot.image, fit: BoxFit.contain)),
+          ],
+        );
+      },
+    );
+  }
+}
+
 const categoryIcons = [
   Icons.coffee_outlined,
   Icons.account_balance_outlined,

@@ -102,7 +102,7 @@ class Details extends StatelessWidget {
                 child: NestedScrollView(
                   headerSliverBuilder: (context, _) => [
                     SliverAppBar(
-                      expandedHeight: 250,
+                      expandedHeight: wideScreen(context) ? 360 : 250,
                       pinned: true,
                       backgroundColor: pageBackground(context),
                       leading: Center(
@@ -147,7 +147,7 @@ class Details extends StatelessWidget {
                           padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(28),
-                            child: SpotImage(s),
+                            child: SpotHero(s),
                           ),
                         ),
                       ),
