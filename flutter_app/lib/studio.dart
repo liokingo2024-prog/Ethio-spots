@@ -11,8 +11,10 @@ String cleanTelegram(String raw) {
 }
 
 // Cloudflare Worker that stores photos in R2 (see cloudflare/photos/worker.mjs).
-// Fill in the deployed Worker URL, e.g. https://ethio-photos.<subdomain>.workers.dev
-const _photoWorker = String.fromEnvironment('PHOTO_WORKER_URL');
+const _photoWorker = String.fromEnvironment(
+  'PHOTO_WORKER_URL',
+  defaultValue: 'https://ethio-photos.liokingo2024.workers.dev',
+);
 
 Future<String?> choosePhoto(
   BuildContext context,
