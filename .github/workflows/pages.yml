@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'flutter_app/**'
+      - 'cloudflare/photos/**'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
@@ -23,6 +24,8 @@ jobs:
       pages: read
     steps:
       - uses: actions/checkout@v4
+      - name: Test photo worker
+        run: node --test cloudflare/photos/worker.test.mjs
       - uses: actions/configure-pages@v5
         id: pages
       - uses: subosito/flutter-action@v2

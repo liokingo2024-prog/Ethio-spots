@@ -896,9 +896,7 @@ class _ReviewSectionState extends State<_ReviewSection> {
                     },
                     icon: const Icon(Icons.add_a_photo_outlined, size: 18),
                     label: Text(
-                      d.online
-                          ? 'External photo URL (optional)'
-                          : photo.isEmpty
+                      photo.isEmpty
                           ? 'Add a photo (optional)'
                           : 'Change photo',
                     ),
