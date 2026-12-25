@@ -1235,9 +1235,9 @@ class Directory extends ChangeNotifier {
     );
   }
 
-  void deleteShop(Spot shop) {
-    if (!shop.owned || !spots.contains(shop)) return;
-    _change('listing:${shop.id}', (db) => db.delete(shop), () {
+  Future<bool> deleteShop(Spot shop) {
+    if (!shop.owned || !spots.contains(shop)) return Future.value(false);
+    return _change('listing:${shop.id}', (db) => db.delete(shop), () {
       spots.remove(shop);
       reviews.removeWhere((review) => review.spot == shop.id);
       views.remove(shop.id);

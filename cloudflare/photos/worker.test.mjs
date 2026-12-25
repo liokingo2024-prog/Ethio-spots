@@ -33,6 +33,9 @@ function fakeBucket() {
       const file = files.get(key);
       return file ? metadata(file) : null;
     },
+    async delete(key) {
+      files.delete(key);
+    },
   };
 }
 
@@ -62,6 +65,13 @@ function uploadRequest(bytes, headers = {}) {
       ...headers,
     },
     body: bytes,
+  });
+}
+
+function deleteRequest(url, headers = {}) {
+  return new Request(url, {
+    method: "DELETE",
+    headers: { authorization: "Bearer user-token", ...headers },
   });
 }
 
@@ -95,6 +105,10 @@ test("preflight allows browser uploads", async () => {
   assert.match(
     response.headers.get("access-control-allow-headers"),
     /authorization/,
+  );
+  assert.match(
+    response.headers.get("access-control-allow-methods"),
+    /DELETE/,
   );
 });
 
@@ -192,6 +206,66 @@ test("upload rejects non-images and oversized files", async (t) => {
   );
   assert.equal(declared.status, 413);
   assert.equal(store.PHOTOS.files.size, 0);
+});
+
+test("only the uploader can delete a photo", async (t) => {
+  const store = { PHOTOS: fakeBucket() };
+  const key = `${user.id}/1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f.png`;
+  const url = `https://photos.example/photos/${key}`;
+  await store.PHOTOS.put(key, png, {
+    httpMetadata: { contentType: "image/png" },
+  });
+
+  const anonymous = await worker.fetch(
+    new Request(url, { method: "DELETE" }),
+    store,
+  );
+  assert.equal(anonymous.status, 401);
+  assert.equal(store.PHOTOS.files.size, 1);
+
+  const reply = { body: { id: user.id, is_anonymous: true } };
+  stubAuth(t, reply);
+  const anonAccount = await worker.fetch(deleteRequest(url), store);
+  assert.equal(anonAccount.status, 401);
+  assert.equal(store.PHOTOS.files.size, 1);
+
+  reply.body = { id: "11111111-2222-4333-8444-555555555555" };
+  const other = await worker.fetch(deleteRequest(url), store);
+  assert.equal(other.status, 403);
+  assert.equal(store.PHOTOS.files.size, 1);
+
+  reply.body = { id: user.id };
+  const owner = await worker.fetch(deleteRequest(url), store);
+  assert.equal(owner.status, 204);
+  assert.equal(owner.headers.get("access-control-allow-origin"), "*");
+  assert.equal(store.PHOTOS.files.size, 0);
+
+  const gone = await worker.fetch(new Request(url), store);
+  assert.equal(gone.status, 404);
+
+  const again = await worker.fetch(deleteRequest(url), store);
+  assert.equal(again.status, 204);
+});
+
+test("delete rejects bad keys and other methods", async (t) => {
+  stubAuth(t, { body: { id: user.id } });
+  const store = { PHOTOS: fakeBucket() };
+  await store.PHOTOS.put(`${user.id}/photo.svg`, png, {
+    httpMetadata: { contentType: "image/png" },
+  });
+  const badKey = await worker.fetch(
+    deleteRequest(`https://photos.example/photos/${user.id}/photo.svg`),
+    store,
+  );
+  assert.equal(badKey.status, 404);
+  assert.equal(store.PHOTOS.files.size, 1);
+  const wrongMethod = await worker.fetch(
+    new Request(`https://photos.example/photos/${user.id}/a.png`, {
+      method: "PUT",
+    }),
+    store,
+  );
+  assert.equal(wrongMethod.status, 405);
 });
 
 test("unknown routes and keys return 404", async () => {

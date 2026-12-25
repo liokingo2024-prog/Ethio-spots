@@ -168,6 +168,25 @@ Widget listingPhoto(
   );
 }
 
+// Best-effort removal of a photo this app uploaded to the photo Worker. Links
+// that are not ours or still used by another listing or review are kept.
+Future<void> discardPhoto(Directory d, String url) async {
+  if (!url.startsWith('$_photoWorker/photos/')) return;
+  if (d.spots.any((s) => s.image == url) ||
+      d.reviews.any((r) => r.photo == url)) {
+    return;
+  }
+  final token = d.store?.client.auth.currentSession?.accessToken;
+  if (token == null) return;
+  try {
+    await http
+        .delete(Uri.parse(url), headers: {'Authorization': 'Bearer $token'})
+        .timeout(const Duration(seconds: 15));
+  } catch (_) {
+    // The listing change already succeeded; a leftover file can be removed later.
+  }
+}
+
 Future<({Uint8List bytes, String type})?> pickPhotoFile(
   BuildContext context, {
   int maxSide = 960,
@@ -632,7 +651,15 @@ class _ShopCard extends StatelessWidget {
         ],
       ),
     );
-    if (ok == true) d.deleteShop(shop);
+    if (ok != true) return;
+    final photos = [
+      shop.image,
+      for (final review in d.forSpot(shop)) review.photo,
+    ];
+    if (!await d.deleteShop(shop)) return;
+    for (final photo in photos) {
+      await discardPhoto(d, photo);
+    }
   }
 
   Future<void> setPin(BuildContext context) async {
@@ -1190,6 +1217,7 @@ class _EditorState extends State<Editor> {
       stars: old?.stars ?? 0,
     );
     setState(() => saving = true);
+    final previous = old?.image ?? '';
     final ok = await d.saveListing(s, old);
     if (!mounted) return;
     setState(() => saving = false);
@@ -1208,6 +1236,9 @@ class _EditorState extends State<Editor> {
               'Galmeen meeshaa kana irratti kuufameera',
             ),
     );
+    if (previous.isNotEmpty && previous != photo) {
+      await discardPhoto(d, previous);
+    }
   }
 
   Widget typeToggle(Directory d, ColorScheme scheme) => SegmentedButton<bool>(

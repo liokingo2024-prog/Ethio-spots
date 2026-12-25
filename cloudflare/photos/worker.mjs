@@ -11,6 +11,8 @@
 //   POST /upload  Authorization: Bearer <Supabase access token>, body: image
 //     -> 201 {"url": "https://<this worker>/photos/<user>/<id>.<ext>"}
 //   GET /photos/<user>/<id>.<ext> -> the image (immutable cache)
+//   DELETE /photos/<user>/<id>.<ext>  Authorization: Bearer <Supabase access token>
+//     -> 204 when the token's own account uploaded that photo
 //
 // The Supabase URL and publishable key are public; they also ship in the web app.
 const SUPABASE_URL = "https://txwjghrwbxeruhimkxcg.supabase.co";
@@ -20,7 +22,7 @@ const MAX_BYTES = 5 * 1024 * 1024;
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, content-type",
-  "Access-Control-Allow-Methods": "GET, HEAD, POST, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, HEAD, POST, DELETE, OPTIONS",
   "Access-Control-Max-Age": "86400",
 };
 
@@ -128,6 +130,22 @@ async function serve(request, env, key) {
   return new Response(object.body, { headers });
 }
 
+async function remove(request, env, key) {
+  if (!keyPattern.test(key)) return new Response("Not found", { status: 404 });
+  let user;
+  try {
+    user = await account(request);
+  } catch {
+    user = null;
+  }
+  if (!user) return json({ error: "Sign in required" }, 401);
+  if (!key.startsWith(`${user.id}/`)) {
+    return json({ error: "Not allowed" }, 403);
+  }
+  await env.PHOTOS.delete(key);
+  return new Response(null, { status: 204, headers: cors });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -139,7 +157,8 @@ export default {
       return upload(request, env);
     }
     if (url.pathname.startsWith("/photos/")) {
-      if (request.method !== "GET" && request.method !== "HEAD") {
+      const method = request.method;
+      if (method !== "GET" && method !== "HEAD" && method !== "DELETE") {
         return new Response("Method not allowed", { status: 405 });
       }
       let key;
@@ -148,7 +167,9 @@ export default {
       } catch {
         return new Response("Not found", { status: 404 });
       }
-      return serve(request, env, key);
+      return method === "DELETE"
+        ? remove(request, env, key)
+        : serve(request, env, key);
     }
     return json({ error: "Not found" }, 404);
   },
