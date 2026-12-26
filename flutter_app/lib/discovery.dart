@@ -152,6 +152,8 @@ const categoryIcons = [
   Icons.palette,
   Icons.handyman,
   Icons.emoji_food_beverage,
+  Icons.location_city_outlined,
+  Icons.forest_outlined,
 ];
 
 Widget menuButton(BuildContext context, Directory d) => wideScreen(context)

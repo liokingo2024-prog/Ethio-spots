@@ -77,7 +77,7 @@ const _categories = {
   'Fuel Station': 'fuel petrol diesel gas benzine',
   'Car Wash': 'carwash detailing',
   'Auto Parts': 'autoparts spareparts tires battery engine',
-  'Parking': 'parking park',
+  'Parking': 'parking',
   'Guesthouse': 'guesthouse pension rooms',
   'Tour Operator': 'tour tours tourguide excursion',
   'Travel Agency': 'travel agency flight flights ticket tickets visa',
@@ -110,6 +110,8 @@ const _categories = {
   'Art Gallery': 'art gallery painting paintings sculpture',
   'Handcrafts': 'handcraft handicraft crafts pottery weaving basket',
   'Spices & Honey': 'spices spice honey berbere tej',
+  'Government': 'government municipality municipal ministries ministry mayor cityhall council',
+  'Park': 'park parks',
 };
 
 const _topics = {
