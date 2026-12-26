@@ -1,7 +1,5 @@
 part of 'main.dart';
 
-part of 'main.dart';
-
 Future<void> launchUri(BuildContext context, Uri uri) async {
   try {
     if (await launchUrl(uri)) return;

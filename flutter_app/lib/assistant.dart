@@ -1,7 +1,5 @@
 part of 'main.dart';
 
-part of 'main.dart';
-
 class ShopAssistant extends StatefulWidget {
   final Directory d;
   final Spot? spot;
