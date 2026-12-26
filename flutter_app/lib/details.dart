@@ -686,18 +686,23 @@ class _Tabs extends SliverPersistentHeaderDelegate {
     double shrinkOffset,
     bool overlapsContent,
   ) {
-    final tabs = Material(
-      type: MaterialType.transparency,
-      child: const TabBar(
-        dividerColor: Colors.transparent,
-        tabs: [
-          Tab(text: 'Info'),
-          Tab(text: 'Reviews'),
-          Tab(text: 'Location'),
-        ],
+    final tabs = SizedBox(
+      height: 48,
+      child: Material(
+        type: MaterialType.transparency,
+        child: const TabBar(
+          dividerColor: Colors.transparent,
+          tabs: [
+            Tab(text: 'Info'),
+            Tab(text: 'Reviews'),
+            Tab(text: 'Location'),
+          ],
+        ),
       ),
     );
-    if (overlapsContent) return GlassSurface(child: tabs);
+    if (overlapsContent) {
+      return GlassSurface(child: Center(child: tabs));
+    }
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
       child: GlassSurface(
