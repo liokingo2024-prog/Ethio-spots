@@ -9,6 +9,8 @@ class ShopDirections extends StatefulWidget {
   final ValueChanged<MapPoint>? onPick;
   final bool details;
   final ValueChanged<MapPoint>? onSetShopPin;
+  final MapPoint? myLocation;
+  final ValueChanged<MapPoint>? onSaveMyLocation;
 
   const ShopDirections({
     super.key,
@@ -18,6 +20,8 @@ class ShopDirections extends StatefulWidget {
     this.onPick,
     this.details = false,
     this.onSetShopPin,
+    this.myLocation,
+    this.onSaveMyLocation,
   });
 
   @override
@@ -64,6 +68,7 @@ class _ShopDirectionsState extends State<ShopDirections>
 
   MapPoint? picked;
   bool usingDevice = false;
+  bool usingSaved = false;
   double? locatedAccuracy;
   DrivingRoute? route;
   bool loading = false, failed = false;
@@ -86,6 +91,7 @@ class _ShopDirectionsState extends State<ShopDirections>
         (widget.from == null && oldWidget.origin != widget.origin)) {
       picked = null;
       usingDevice = false;
+      usingSaved = false;
       locatedAccuracy = null;
       resetRoute();
     }
@@ -95,7 +101,11 @@ class _ShopDirectionsState extends State<ShopDirections>
     final center = start ?? MapPoint.cityCenter;
     final pin = await open<MapPoint>(
       context,
-      MapPickerPage(latitude: center.latitude, longitude: center.longitude),
+      MapPickerPage(
+        latitude: center.latitude,
+        longitude: center.longitude,
+        myLocation: widget.myLocation,
+      ),
     );
     if (mounted && pin != null) widget.onSetShopPin?.call(pin);
   }
@@ -108,10 +118,12 @@ class _ShopDirectionsState extends State<ShopDirections>
         forRoute: forRoute,
         latitude: start?.latitude ?? 9.0192,
         longitude: start?.longitude ?? 38.7525,
+        myLocation: widget.myLocation,
       ),
     );
     if (pin == null || !mounted) return;
     usingDevice = false;
+    usingSaved = false;
     locatedAccuracy = null;
     if (widget.from == null && widget.onPick != null) {
       picked = null;
@@ -129,6 +141,54 @@ class _ShopDirectionsState extends State<ShopDirections>
         start != null &&
         start!.distanceKm(widget.shop) >= .001) {
       await drive();
+    }
+  }
+
+  void located(MapPoint point, double accuracy) {
+    final saved = widget.myLocation;
+    setState(() {
+      picked = point;
+      usingDevice = true;
+      locatedAccuracy = accuracy;
+      usingSaved =
+          saved != null &&
+          saved.latitude == point.latitude &&
+          saved.longitude == point.longitude;
+      resetRoute();
+    });
+  }
+
+  Future<void> pickMyLocation({String? note}) async {
+    final center = picked ?? widget.myLocation ?? start ?? MapPoint.cityCenter;
+    final pin = await open<MapPoint>(
+      context,
+      MapPickerPage(
+        title: 'Your location',
+        latitude: center.latitude,
+        longitude: center.longitude,
+        zoom: 11,
+        myLocation: widget.myLocation,
+        note: note,
+      ),
+    );
+    if (pin == null || !mounted) return;
+    widget.onSaveMyLocation?.call(pin);
+    usingDevice = false;
+    usingSaved = false;
+    locatedAccuracy = null;
+    if (widget.from == null && widget.onPick != null) {
+      picked = null;
+      widget.onPick!(pin);
+      // The parent chat supplies its updated starting point on rebuild.
+      await WidgetsBinding.instance.endOfFrame;
+    } else {
+      setState(() {
+        picked = pin;
+        usingDevice = true;
+        usingSaved = widget.onSaveMyLocation != null;
+        locatedAccuracy = 0;
+        resetRoute();
+      });
     }
   }
 
@@ -219,12 +279,14 @@ class _ShopDirectionsState extends State<ShopDirections>
       zoom: shop.hasPin || pin != null ? 15 : 11,
       showPin: shop.hasPin,
       personalPin: !shop.hasPin && pin != null,
-      onMyLocation: (point, accuracy) => setState(() {
-        picked = point;
-        usingDevice = true;
-        locatedAccuracy = accuracy;
-        resetRoute();
-      }),
+      myLocation: widget.myLocation,
+      onMyLocation: located,
+      onCoarseLocation: (point, accuracy) => pickMyLocation(
+        note:
+            'Your browser only knows your location within '
+            '${accuracyLabel(accuracy)}. Pick your spot on the map and it '
+            'will be saved as your location.',
+      ),
       start: !shop.hasPin || same ? null : pin,
       road: trip?.points ?? const [],
       destinationLabel: shop.name,
@@ -284,10 +346,14 @@ class _ShopDirectionsState extends State<ShopDirections>
         child: Focus(
           autofocus: true,
           child: Scaffold(
+            // The app's Scaffold default is transparent, which would let the
+            // page underneath show through this full screen overlay.
+            backgroundColor: theme.colorScheme.surface,
             body: SafeArea(
               child: Column(
                 children: [
                   Expanded(child: map(true)),
+                  const Divider(height: 1),
                   ListTile(
                     title: Text(
                       shop.name,
@@ -373,6 +439,23 @@ class _ShopDirectionsState extends State<ShopDirections>
                 ),
         ),
         const SizedBox(height: 10),
+        if (usingSaved && widget.myLocation != null) ...[
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Using your saved location.',
+                  style: theme.textTheme.bodySmall,
+                ),
+              ),
+              TextButton(
+                onPressed: pickMyLocation,
+                child: const Text('Change'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+        ],
         if (coarse) ...[
           Text(
             'Approximate location (within $fixLabel). Without GPS your browser '

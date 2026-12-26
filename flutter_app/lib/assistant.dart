@@ -620,6 +620,8 @@ class _ShopAssistantState extends State<ShopAssistant> {
                       shop: entry.key,
                       from: entry.value,
                       origin: origin,
+                      myLocation: d.myLocation,
+                      onSaveMyLocation: d.setMyLocation,
                       onPick: (pin) => setState(() => origin = pin),
                     ),
                 if (turn.ask case final ask?)

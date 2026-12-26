@@ -601,6 +601,8 @@ class Details extends StatelessWidget {
                             ShopDirections(
                               shop: s,
                               details: true,
+                              myLocation: d.myLocation,
+                              onSaveMyLocation: d.setMyLocation,
                               onSetShopPin: s.owned
                                   ? (point) => d.setShopPin(s, point)
                                   : null,

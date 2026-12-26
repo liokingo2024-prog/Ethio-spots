@@ -43,6 +43,7 @@ class Directory extends ChangeNotifier {
   String accountPhone = '';
   bool onboarded = false;
   bool locationGranted = false;
+  MapPoint? myLocation;
   int landingTab = 0;
 
   Embeddings? _model;
@@ -427,8 +428,33 @@ class Directory extends ChangeNotifier {
     } else {
       _loadLocal();
     }
+    _loadMyLocation();
     loadChats();
     loadTalks();
+  }
+
+  // Desktop browsers only offer network-level geolocation, so a spot the user
+  // picked on the map is kept on this device and used before asking the browser.
+  void _loadMyLocation() {
+    final raw = prefs.getString('my.location.v1');
+    if (raw == null) return;
+    try {
+      final pin = jsonDecode(raw);
+      if (pin is Map) {
+        myLocation = MapPoint.validated(pin['latitude'], pin['longitude']);
+      }
+    } on Object {
+      // A corrupt saved location falls back to browser geolocation.
+    }
+  }
+
+  Future<void> setMyLocation(MapPoint point) async {
+    myLocation = point;
+    notifyListeners();
+    await prefs.setString(
+      'my.location.v1',
+      jsonEncode({'latitude': point.latitude, 'longitude': point.longitude}),
+    );
   }
 
   bool get needsSignIn => online && store?.userId == null;

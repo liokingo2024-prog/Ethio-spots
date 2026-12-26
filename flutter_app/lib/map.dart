@@ -31,6 +31,8 @@ class MapView extends StatefulWidget {
   final String destinationLabel;
   final ValueChanged<MapPoint>? onPick;
   final void Function(MapPoint point, double accuracy)? onMyLocation;
+  final void Function(MapPoint point, double accuracy)? onCoarseLocation;
+  final MapPoint? myLocation;
   final bool showPin;
   final bool personalPin;
   const MapView({
@@ -45,6 +47,8 @@ class MapView extends StatefulWidget {
     this.routeButton,
     this.onPick,
     this.onMyLocation,
+    this.onCoarseLocation,
+    this.myLocation,
     this.showPin = true,
     this.personalPin = false,
     this.start,
@@ -68,6 +72,11 @@ class _MapViewState extends State<MapView> {
   MapPoint? _fix;
   double? _accuracy;
 
+  // No GPS means the browser guesses from the network. Fixes coarser than
+  // this (IP-based ones can be hundreds of kilometres off) are not used as a
+  // pin at all; the user places their spot on the map instead.
+  static const _maxUsableAccuracy = 3000.0;
+
   // Without GPS the browser estimates from Wi-Fi or IP, which can land many
   // kilometres away, so the map widens until the accuracy radius fits.
   static int _fixZoom(MapPoint point, double accuracy) {
@@ -82,6 +91,23 @@ class _MapViewState extends State<MapView> {
 
   Future<void> _locate() async {
     if (locating) return;
+    final saved = widget.myLocation;
+    if (saved != null) {
+      setState(() {
+        _fitted = null;
+        _lat = saved.latitude;
+        _lng = saved.longitude;
+        _fix = saved;
+        _accuracy = null;
+        _zoom = 16;
+      });
+      if (widget.onMyLocation case final onMyLocation?) {
+        onMyLocation(saved, 0);
+      } else {
+        widget.onPick?.call(saved);
+      }
+      return;
+    }
     final selection = _selection;
     setState(() => locating = true);
     String? error;
@@ -116,6 +142,17 @@ class _MapViewState extends State<MapView> {
       if (!mounted ||
           selection != _selection ||
           ModalRoute.of(context)?.isCurrent == false) {
+        return;
+      }
+      if (accuracy > _maxUsableAccuracy) {
+        if (widget.onCoarseLocation case final onCoarse?) {
+          onCoarse(point, accuracy);
+        } else {
+          error =
+              'Your browser only knows your location within '
+              '${accuracyLabel(accuracy)}. Zoom in and tap the map to set '
+              'your pin.';
+        }
         return;
       }
       setState(() {
@@ -592,9 +629,15 @@ class MapPickerPage extends StatefulWidget {
   final double latitude;
   final double longitude;
   final bool forRoute;
+  final int zoom;
+  final MapPoint? myLocation;
+  final String? note;
   const MapPickerPage({
     this.forRoute = false,
     this.title = 'Shop location',
+    this.zoom = 14,
+    this.myLocation,
+    this.note,
     super.key,
     required this.latitude,
     required this.longitude,
@@ -618,7 +661,8 @@ class _MapPickerPageState extends State<MapPickerPage> {
               latitude: lat,
               longitude: lng,
               height: double.infinity,
-              zoom: 14,
+              zoom: widget.zoom,
+              myLocation: widget.myLocation,
               pickable: true,
               onPick: (p) => setState(() {
                 lat = p.latitude;
@@ -632,6 +676,11 @@ class _MapPickerPageState extends State<MapPickerPage> {
               child: Text(
                 'Showing a driving route shares both pins with OSRM.',
               ),
+            ),
+          if (widget.note case final note?)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: Text(note, style: Theme.of(context).textTheme.bodySmall),
             ),
           SafeArea(
             top: false,

@@ -215,21 +215,21 @@ void main() {
   testWidgets(
     'a coarse browser fix is marked approximate with its radius in directions',
     (t) async {
-      gps.accuracy = 12000;
+      gps.accuracy = 1200;
       final s = d.spots.first;
       await t.pumpWidget(MaterialApp(home: Details(d, s)));
       await t.pumpAndSettle();
       await tap(t, find.text('Location'));
       await tap(t, find.byTooltip('My location'));
-      expect(find.text('My location · ±12 km'), findsOneWidget);
+      expect(find.text('My location · ±1.2 km'), findsOneWidget);
       expect(
-        find.textContaining('Approximate location (within ±12 km)'),
+        find.textContaining('Approximate location (within ±1.2 km)'),
         findsOneWidget,
       );
       expect(
         find.descendant(
           of: find.byType(MapView),
-          matching: find.text('±12 km'),
+          matching: find.text('±1.2 km'),
         ),
         findsOneWidget,
       );
@@ -239,7 +239,7 @@ void main() {
   testWidgets(
     'the picker zooms out so the accuracy circle fits on the map',
     (t) async {
-      gps.accuracy = 12000;
+      gps.accuracy = 1200;
       await t.pumpWidget(
         const MaterialApp(home: MapPickerPage(latitude: 9, longitude: 38)),
       );
@@ -249,7 +249,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byType(MapView),
-          matching: find.text('±12 km'),
+          matching: find.text('±1.2 km'),
         ),
         findsOneWidget,
       );
@@ -261,11 +261,76 @@ void main() {
           .where((key) => key.startsWith('tile-'))
           .toList();
       expect(tiles, isNotEmpty);
-      expect(tiles.every((key) => key.startsWith('tile-9-')), isTrue);
+      expect(tiles.every((key) => key.startsWith('tile-13-')), isTrue);
       // Tapping the map picks a manual spot, which drops the device radius.
       await t.tapAt(t.getRect(find.byType(MapView)).center + const Offset(30, 0));
       await t.pumpAndSettle();
-      expect(find.text('±12 km'), findsNothing);
+      expect(find.text('±1.2 km'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'a network-level fix is rejected, the picked spot becomes My location and is reused',
+    (t) async {
+      gps.accuracy = 599000;
+      final s = d.spots.first;
+      await t.pumpWidget(MaterialApp(home: Details(d, s)));
+      await t.pumpAndSettle();
+      await tap(t, find.text('Location'));
+      await tap(t, find.byTooltip('My location'));
+      expect(gps.requests, 1);
+      expect(find.text('Your location'), findsOneWidget);
+      expect(find.textContaining('within ±599 km'), findsOneWidget);
+      expect(d.myLocation, isNull);
+      await t.tapAt(t.getRect(find.byType(MapView)).center + const Offset(40, 0));
+      await t.pumpAndSettle();
+      await tap(t, find.text('Save pin'));
+      expect(find.text('Show route'), findsOneWidget);
+      final saved = d.myLocation!;
+      expect(saved.latitude, closeTo(9.0192, .01));
+      expect(saved.longitude, greaterThan(38.7525));
+      expect(Directory(d.prefs).myLocation!.longitude, saved.longitude);
+      expect(find.text('Using your saved location.'), findsOneWidget);
+      // My location now uses the saved spot without asking the browser again.
+      await tap(t, find.byTooltip('My location'));
+      expect(gps.requests, 1);
+      expect(find.text('Your location'), findsNothing);
+      expect(find.text('My location'), findsOneWidget);
+      // A fresh session restores the saved spot and still skips the browser.
+      final restored = Directory(d.prefs);
+      await t.pumpWidget(
+        MaterialApp(key: UniqueKey(), home: Details(restored, restored.spots.first)),
+      );
+      await t.pumpAndSettle();
+      await tap(t, find.text('Location'));
+      await tap(t, find.byTooltip('My location'));
+      expect(gps.requests, 1);
+      expect(find.text('My location'), findsOneWidget);
+      expect(
+        t.widget<MapView>(find.byType(MapView)).start!.latitude,
+        closeTo(saved.latitude, 1e-9),
+      );
+    },
+  );
+
+  testWidgets(
+    'the full screen map paints an opaque surface over the page underneath',
+    (t) async {
+      final s = d.spots.first;
+      await t.pumpWidget(MaterialApp(home: Details(d, s)));
+      await t.pumpAndSettle();
+      await tap(t, find.text('Location'));
+      await tap(t, find.byTooltip('Full screen'));
+      final tile = find.ancestor(
+        of: find.byTooltip('Change starting point'),
+        matching: find.byType(ListTile),
+      );
+      expect(tile, findsOneWidget);
+      final scaffold = t.widget<Scaffold>(
+        find.ancestor(of: tile, matching: find.byType(Scaffold)).first,
+      );
+      expect(scaffold.backgroundColor, isNotNull);
+      expect(scaffold.backgroundColor!.a, 1.0);
     },
   );
 }
