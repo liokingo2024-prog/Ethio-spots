@@ -73,6 +73,7 @@ const categories = [
   'Spices & Honey',
   'Government',
   'Park',
+  'Transport',
 ];
 const days = [
   'Monday',

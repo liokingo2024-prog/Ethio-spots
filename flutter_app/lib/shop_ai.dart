@@ -112,6 +112,8 @@ const _categories = {
   'Spices & Honey': 'spices spice honey berbere tej',
   'Government': 'government municipality municipal ministries ministry mayor cityhall council',
   'Park': 'park parks',
+  'Transport':
+      'transport airport flight flights airline terminal arrivals departures train tram rail lightrail light rail station metro bus taxi',
 };
 
 const _topics = {

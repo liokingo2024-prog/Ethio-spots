@@ -74,6 +74,7 @@ const categoryIcons = [
   Icons.emoji_food_beverage,
   Icons.location_city_outlined,
   Icons.forest_outlined,
+  Icons.directions_transit_outlined,
 ];
 
 Widget menuButton(BuildContext context, Directory d) => wideScreen(context)
