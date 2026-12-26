@@ -10,6 +10,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 class _Location extends GeolocatorPlatform {
   bool denied = false;
   int requests = 0;
+  double latitude = 9.03;
+  double longitude = 38.78;
+  double accuracy = 5;
 
   @override
   Future<bool> isLocationServiceEnabled() async => true;
@@ -30,10 +33,10 @@ class _Location extends GeolocatorPlatform {
   Future<Position> getCurrentPosition({
     LocationSettings? locationSettings,
   }) async => Position(
-    longitude: 38.78,
-    latitude: 9.03,
+    longitude: longitude,
+    latitude: latitude,
     timestamp: DateTime(2026),
-    accuracy: 5,
+    accuracy: accuracy,
     altitude: 0,
     altitudeAccuracy: 0,
     heading: 0,
@@ -206,6 +209,63 @@ void main() {
       await t.drag(find.byType(MapView), const Offset(80, 0));
       await t.pumpAndSettle();
       expect(t.widget<MapView>(find.byType(MapView)).longitude, lessThan(38));
+    },
+  );
+
+  testWidgets(
+    'a coarse browser fix is marked approximate with its radius in directions',
+    (t) async {
+      gps.accuracy = 12000;
+      final s = d.spots.first;
+      await t.pumpWidget(MaterialApp(home: Details(d, s)));
+      await t.pumpAndSettle();
+      await tap(t, find.text('Location'));
+      await tap(t, find.byTooltip('My location'));
+      expect(find.text('My location · ±12 km'), findsOneWidget);
+      expect(
+        find.textContaining('Approximate location (within ±12 km)'),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(MapView),
+          matching: find.text('±12 km'),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'the picker zooms out so the accuracy circle fits on the map',
+    (t) async {
+      gps.accuracy = 12000;
+      await t.pumpWidget(
+        const MaterialApp(home: MapPickerPage(latitude: 9, longitude: 38)),
+      );
+      await t.pumpAndSettle();
+      await tap(t, find.byTooltip('My location'));
+      expect(find.text('9.0300° N, 38.7800° E'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(MapView),
+          matching: find.text('±12 km'),
+        ),
+        findsOneWidget,
+      );
+      final tiles = t
+          .widgetList<Image>(find.byType(Image))
+          .map((image) => image.key)
+          .whereType<ValueKey<String>>()
+          .map((key) => key.value)
+          .where((key) => key.startsWith('tile-'))
+          .toList();
+      expect(tiles, isNotEmpty);
+      expect(tiles.every((key) => key.startsWith('tile-9-')), isTrue);
+      // Tapping the map picks a manual spot, which drops the device radius.
+      await t.tapAt(t.getRect(find.byType(MapView)).center + const Offset(30, 0));
+      await t.pumpAndSettle();
+      expect(find.text('±12 km'), findsNothing);
     },
   );
 }

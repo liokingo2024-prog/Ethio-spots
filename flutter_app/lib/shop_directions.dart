@@ -64,6 +64,7 @@ class _ShopDirectionsState extends State<ShopDirections>
 
   MapPoint? picked;
   bool usingDevice = false;
+  double? locatedAccuracy;
   DrivingRoute? route;
   bool loading = false, failed = false;
   int request = 0;
@@ -85,6 +86,7 @@ class _ShopDirectionsState extends State<ShopDirections>
         (widget.from == null && oldWidget.origin != widget.origin)) {
       picked = null;
       usingDevice = false;
+      locatedAccuracy = null;
       resetRoute();
     }
   }
@@ -110,6 +112,7 @@ class _ShopDirectionsState extends State<ShopDirections>
     );
     if (pin == null || !mounted) return;
     usingDevice = false;
+    locatedAccuracy = null;
     if (widget.from == null && widget.onPick != null) {
       picked = null;
       widget.onPick!(pin);
@@ -192,6 +195,8 @@ class _ShopDirectionsState extends State<ShopDirections>
     final mapCenter = shop.pin ?? pin ?? MapPoint.cityCenter;
     final km = shop.hasPin ? pin?.distanceKm(shop) : null;
     final same = km != null && km < .001;
+    final coarse = usingDevice && (locatedAccuracy ?? 0) > 1000;
+    final fixLabel = coarse ? accuracyLabel(locatedAccuracy!) : '';
     final theme = Theme.of(context);
     String distance(double km) =>
         km < 1 ? '${(km * 1000).round()} m' : '${km.toStringAsFixed(1)} km';
@@ -214,9 +219,10 @@ class _ShopDirectionsState extends State<ShopDirections>
       zoom: shop.hasPin || pin != null ? 15 : 11,
       showPin: shop.hasPin,
       personalPin: !shop.hasPin && pin != null,
-      onMyLocation: (point) => setState(() {
+      onMyLocation: (point, accuracy) => setState(() {
         picked = point;
         usingDevice = true;
+        locatedAccuracy = accuracy;
         resetRoute();
       }),
       start: !shop.hasPin || same ? null : pin,
@@ -334,7 +340,7 @@ class _ShopDirectionsState extends State<ShopDirections>
           stop(
             'You',
             usingDevice
-                ? 'My location'
+                ? (coarse ? 'My location · $fixLabel' : 'My location')
                 : from?.name ??
                       (pin == null ? 'Choose starting point' : 'Your pin'),
             _startColor,
@@ -348,7 +354,9 @@ class _ShopDirectionsState extends State<ShopDirections>
             pin == null
                 ? 'Addis Ababa overview'
                 : usingDevice
-                ? 'You · My location'
+                ? (coarse
+                      ? 'You · My location · $fixLabel'
+                      : 'You · My location')
                 : 'You · Starting point',
             style: strong,
           ),
@@ -365,6 +373,15 @@ class _ShopDirectionsState extends State<ShopDirections>
                 ),
         ),
         const SizedBox(height: 10),
+        if (coarse) ...[
+          Text(
+            'Approximate location (within $fixLabel). Without GPS your browser '
+            'estimates from Wi-Fi or your network, which can land far away. '
+            'Change the starting point to pick your exact spot on the map.',
+            style: theme.textTheme.bodySmall,
+          ),
+          const SizedBox(height: 10),
+        ],
         if (shop.hasPin) ...[
           if (widget.details && pin == null)
             Text(shop.pin!.label, style: strong.copyWith(fontSize: 12)),

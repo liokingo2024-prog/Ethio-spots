@@ -30,7 +30,7 @@ class MapView extends StatefulWidget {
   final List<MapPoint> road;
   final String destinationLabel;
   final ValueChanged<MapPoint>? onPick;
-  final ValueChanged<MapPoint>? onMyLocation;
+  final void Function(MapPoint point, double accuracy)? onMyLocation;
   final bool showPin;
   final bool personalPin;
   const MapView({
@@ -65,6 +65,20 @@ class _MapViewState extends State<MapView> {
   Size? _fitted;
   bool locating = false;
   int _selection = 0;
+  MapPoint? _fix;
+  double? _accuracy;
+
+  // Without GPS the browser estimates from Wi-Fi or IP, which can land many
+  // kilometres away, so the map widens until the accuracy radius fits.
+  static int _fixZoom(MapPoint point, double accuracy) {
+    if (accuracy <= 30) return 16;
+    final equator =
+        156543.03392 * math.cos(point.latitude * math.pi / 180);
+    return (math.log(equator * 70 / accuracy) / math.ln2)
+        .floor()
+        .clamp(3, 16)
+        .toInt();
+  }
 
   Future<void> _locate() async {
     if (locating) return;
@@ -96,6 +110,9 @@ class _MapViewState extends State<MapView> {
       ).timeout(limit);
       final point = MapPoint.validated(position.latitude, position.longitude);
       if (point == null) throw const FormatException();
+      final accuracy = position.accuracy.isFinite && position.accuracy > 0
+          ? position.accuracy
+          : 0.0;
       if (!mounted ||
           selection != _selection ||
           ModalRoute.of(context)?.isCurrent == false) {
@@ -105,9 +122,15 @@ class _MapViewState extends State<MapView> {
         _fitted = null;
         _lat = point.latitude;
         _lng = point.longitude;
-        _zoom = 16;
+        _fix = point;
+        _accuracy = accuracy;
+        _zoom = _fixZoom(point, accuracy);
       });
-      (widget.onMyLocation ?? widget.onPick)?.call(point);
+      if (widget.onMyLocation case final onMyLocation?) {
+        onMyLocation(point, accuracy);
+      } else {
+        widget.onPick?.call(point);
+      }
     } on PermissionDeniedException {
       error = 'Allow location access in settings or choose a pin manually.';
     } on LocationServiceDisabledException {
@@ -133,6 +156,8 @@ class _MapViewState extends State<MapView> {
     setState(() {
       _lat = point.latitude;
       _lng = point.longitude;
+      _fix = null;
+      _accuracy = null;
     });
     widget.onPick?.call(point);
   }
@@ -178,9 +203,21 @@ class _MapViewState extends State<MapView> {
         oldWidget.latitude != widget.latitude ||
         oldWidget.longitude != widget.longitude) {
       _fitted = null;
-      if (oldWidget.start != null && widget.start == null) _zoom = widget.zoom;
+      if (oldWidget.start != null && widget.start == null) {
+        _zoom = widget.zoom;
+        _fix = null;
+        _accuracy = null;
+      }
       _lat = widget.latitude.clamp(-_maxLat, _maxLat).toDouble();
       _lng = widget.longitude;
+      final start = widget.start;
+      if (start != null &&
+          _fix != null &&
+          (start.latitude != _fix!.latitude ||
+              start.longitude != _fix!.longitude)) {
+        _fix = null;
+        _accuracy = null;
+      }
     }
   }
 
@@ -229,6 +266,25 @@ class _MapViewState extends State<MapView> {
       iconSize: 20,
       onPressed: onTap,
       icon: Icon(icon),
+    ),
+  );
+
+  Widget _accuracyCircle(Offset center, double radius) => Positioned(
+    left: center.dx - radius,
+    top: center.dy - radius,
+    width: radius * 2,
+    height: radius * 2,
+    child: IgnorePointer(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: _startColor.withValues(alpha: .12),
+          border: Border.all(
+            color: _startColor.withValues(alpha: .55),
+            width: 1.5,
+          ),
+        ),
+      ),
     ),
   );
 
@@ -292,6 +348,14 @@ class _MapViewState extends State<MapView> {
           Offset project(MapPoint p) =>
               _toPixel(p.latitude, p.longitude) - origin;
           final start = widget.start == null ? null : project(widget.start!);
+          final fix = _fix;
+          final accuracy = _accuracy;
+          final fixRadius = fix == null || accuracy == null || accuracy <= 0
+              ? 0.0
+              : accuracy /
+                    (156543.03392 *
+                        math.cos(fix.latitude * math.pi / 180) /
+                        (1 << _zoom));
           final showMarker =
               marker.dx > -30 &&
               marker.dx < w + 30 &&
@@ -341,6 +405,8 @@ class _MapViewState extends State<MapView> {
                       ),
                     ),
                   ),
+                  if (fix != null && fixRadius >= 8 && fixRadius <= 1200)
+                    _accuracyCircle(project(fix), fixRadius),
                   if (start != null) ...[
                     Positioned.fill(
                       child: IgnorePointer(
@@ -461,6 +527,21 @@ class _MapViewState extends State<MapView> {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       runSpacing: 4,
                       children: [
+                        if (accuracy != null && accuracy > 0)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: scheme.surface.withValues(alpha: .92),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              accuracyLabel(accuracy),
+                              style: strong.copyWith(fontSize: 11),
+                            ),
+                          ),
                         if (widget.pickable)
                           Container(
                             padding: const EdgeInsets.symmetric(
@@ -585,6 +666,10 @@ class _MapPickerPageState extends State<MapPickerPage> {
 }
 
 const _startColor = Color(0xff2259bf);
+
+String accuracyLabel(double meters) => meters < 1000
+    ? '±${meters.round()} m'
+    : '±${(meters / 1000).toStringAsFixed(meters < 10000 ? 1 : 0)} km';
 
 Widget _routePin(Offset point, String label, Color color) => Positioned(
   left: point.dx,
