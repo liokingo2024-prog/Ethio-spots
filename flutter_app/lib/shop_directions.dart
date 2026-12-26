@@ -221,6 +221,7 @@ class _ShopDirectionsState extends State<ShopDirections>
       }),
       start: !shop.hasPin || same ? null : pin,
       road: trip?.points ?? const [],
+      destinationLabel: shop.name,
       fullScreen: expanded,
       onToggleFullScreen: toggleFullScreen,
       routeButton: !shop.hasPin
@@ -339,7 +340,7 @@ class _ShopDirectionsState extends State<ShopDirections>
             _startColor,
             editable: true,
           ),
-          stop('Shop', shop.name, pine),
+          stop('Place', shop.name, pine),
           const SizedBox(height: 12),
         ] else ...[
           const SizedBox(height: 8),

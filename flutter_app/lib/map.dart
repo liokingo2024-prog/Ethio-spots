@@ -28,6 +28,7 @@ class MapView extends StatefulWidget {
   final Widget? routeButton;
   final MapPoint? start;
   final List<MapPoint> road;
+  final String destinationLabel;
   final ValueChanged<MapPoint>? onPick;
   final ValueChanged<MapPoint>? onMyLocation;
   final bool showPin;
@@ -48,6 +49,7 @@ class MapView extends StatefulWidget {
     this.personalPin = false,
     this.start,
     this.road = const [],
+    this.destinationLabel = 'Shop',
   });
   @override
   State<MapView> createState() => _MapViewState();
@@ -352,7 +354,7 @@ class _MapViewState extends State<MapView> {
                       ),
                     ),
                     _routePin(start, 'You', _startColor),
-                    _routePin(marker, 'Shop', pine),
+                    _routePin(marker, widget.destinationLabel, pine),
                   ] else if (showMarker && widget.personalPin)
                     _routePin(marker, 'You', _startColor)
                   else if (showMarker && widget.showPin)
@@ -601,13 +603,18 @@ Widget _routePin(Offset point, String label, Color color) => Positioned(
               border: Border.all(color: Colors.white, width: 2.5),
               boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 5)],
             ),
-            child: Text(
-              label,
-              textScaler: TextScaler.noScaling,
-              style: strong.copyWith(
-                color: Colors.white,
-                fontSize: 13,
-                height: 1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 170),
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textScaler: TextScaler.noScaling,
+                style: strong.copyWith(
+                  color: Colors.white,
+                  fontSize: 13,
+                  height: 1,
+                ),
               ),
             ),
           ),
