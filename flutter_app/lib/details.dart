@@ -68,6 +68,7 @@ class Details extends StatelessWidget {
       final rating = d.rating(s);
       final count = d.forSpot(s).length;
       final isOpen = openNow(s);
+      final headerHeight = wideScreen(context) ? 360.0 : 250.0;
       return DefaultTabController(
         length: 3,
         child: Scaffold(
@@ -102,9 +103,12 @@ class Details extends StatelessWidget {
                 child: NestedScrollView(
                   headerSliverBuilder: (context, _) => [
                     SliverAppBar(
-                      expandedHeight: wideScreen(context) ? 360 : 250,
+                      expandedHeight: headerHeight,
                       pinned: true,
-                      backgroundColor: pageBackground(context),
+                      backgroundColor: Colors.transparent,
+                      surfaceTintColor: Colors.transparent,
+                      elevation: 0,
+                      scrolledUnderElevation: 0,
                       leading: Center(
                         child: IconButton.filled(
                           tooltip: 'Back',
@@ -142,14 +146,51 @@ class Details extends StatelessWidget {
                         Bookmark(d, s),
                         gutter,
                       ],
-                      flexibleSpace: FlexibleSpaceBar(
-                        background: Padding(
-                          padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(28),
-                            child: SpotHero(s),
-                          ),
-                        ),
+                      flexibleSpace: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final top = MediaQuery.paddingOf(context).top;
+                          final progress =
+                              ((headerHeight - constraints.maxHeight) /
+                                      (headerHeight - kToolbarHeight - top))
+                                  .clamp(0.0, 1.0)
+                                  .toDouble();
+                          if (progress >= 1) {
+                            return const GlassSurface(
+                              child: SizedBox.expand(),
+                            );
+                          }
+                          return Opacity(
+                            opacity: 1 - progress,
+                            child: Transform.scale(
+                              scale: 1 - progress * .06,
+                              alignment: Alignment.topCenter,
+                              child: Padding(
+                                padding: EdgeInsets.fromLTRB(
+                                  12,
+                                  top + 6,
+                                  12,
+                                  4,
+                                ),
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(28),
+                                    boxShadow: const [
+                                      BoxShadow(
+                                        color: Color(0x26101a16),
+                                        blurRadius: 26,
+                                        offset: Offset(0, 10),
+                                      ),
+                                    ],
+                                  ),
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(28),
+                                    child: SpotHero(s),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
                       ),
                     ),
                     SliverToBoxAdapter(
@@ -634,9 +675,9 @@ class Details extends StatelessWidget {
 
 class _Tabs extends SliverPersistentHeaderDelegate {
   @override
-  double get minExtent => 48;
+  double get minExtent => 56;
   @override
-  double get maxExtent => 48;
+  double get maxExtent => 56;
   @override
   bool shouldRebuild(_Tabs oldDelegate) => false;
   @override
@@ -644,16 +685,27 @@ class _Tabs extends SliverPersistentHeaderDelegate {
     BuildContext context,
     double shrinkOffset,
     bool overlapsContent,
-  ) => Material(
-    color: pageBackground(context),
-    child: const TabBar(
-      tabs: [
-        Tab(text: 'Info'),
-        Tab(text: 'Reviews'),
-        Tab(text: 'Location'),
-      ],
-    ),
-  );
+  ) {
+    final tabs = Material(
+      type: MaterialType.transparency,
+      child: const TabBar(
+        dividerColor: Colors.transparent,
+        tabs: [
+          Tab(text: 'Info'),
+          Tab(text: 'Reviews'),
+          Tab(text: 'Location'),
+        ],
+      ),
+    );
+    if (overlapsContent) return GlassSurface(child: tabs);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+      child: GlassSurface(
+        borderRadius: BorderRadius.circular(20),
+        child: tabs,
+      ),
+    );
+  }
 }
 
 class _ReviewSection extends StatefulWidget {

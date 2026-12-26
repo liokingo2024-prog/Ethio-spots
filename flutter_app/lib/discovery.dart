@@ -64,14 +64,14 @@ class SpotHero extends StatelessWidget {
             // it without cropping people out of tall uploads.
             ClipRect(
               child: ImageFiltered(
-                imageFilter: ImageFilter.blur(sigmaX: 26, sigmaY: 26),
+                imageFilter: ImageFilter.blur(sigmaX: 34, sigmaY: 34),
                 child: Transform.scale(
-                  scale: 1.3,
+                  scale: 1.35,
                   child: listingPhoto(spot.image, fit: BoxFit.cover),
                 ),
               ),
             ),
-            const ColoredBox(color: Color(0x47101a16)),
+            const ColoredBox(color: Color(0x3d101a16)),
             if (roomy)
               Center(child: listingPhoto(spot.image, fit: BoxFit.contain)),
           ],
